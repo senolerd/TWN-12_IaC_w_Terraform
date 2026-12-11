@@ -1,5 +1,5 @@
 variable "project_name" {
-  type    = string
+  type = string
 }
 
 variable "region" {
@@ -7,22 +7,22 @@ variable "region" {
 }
 
 variable "vpc_cidr" {
-  type    = string
+  type = string
 }
 
 variable "subnets" {
   type = map(object({
-    cidr      = string
-    az        = string
+    cidr = string
+    az   = string
   }))
 }
 
-variable "instance_type" { 
+variable "instance_type" {
   type = string
 }
 
-variable "keypair_name" { 
-  type = string 
+variable "keypair_name" {
+  type = string
 }
 
 

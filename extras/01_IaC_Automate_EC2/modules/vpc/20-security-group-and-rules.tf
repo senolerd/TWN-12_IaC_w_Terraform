@@ -45,20 +45,19 @@ resource "aws_vpc_security_group_ingress_rule" "ssh_ingress_ipv4" {
 
 resource "aws_vpc_security_group_egress_rule" "name" {
   security_group_id = aws_security_group.deployment_SG.id
-  cidr_ipv4 = "0.0.0.0/0"
-  from_port = -1
-  to_port = -1
-  ip_protocol = -1
-  description = "Allow all egress"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = -1
+  to_port           = -1
+  ip_protocol       = -1
+  description       = "Allow all egress"
 }
-
 
 data "http" "myipv4" {
   url = "https://ipv4.icanhazip.com"
   retry {
-    attempts = 2
+    attempts     = 2
     min_delay_ms = 1000
-  }  
+  }
 }
 
 locals {
