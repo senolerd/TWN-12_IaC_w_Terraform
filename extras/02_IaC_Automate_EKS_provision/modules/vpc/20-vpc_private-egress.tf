@@ -54,7 +54,7 @@ resource "aws_route_table_association" "nat-gw-to-private" {
   route_table_id = aws_route_table.nat-gw-rtb[0].id
 }
 
-## DEV environment egress with Regional NAT Gateway
+## DEV environment egress with Endpoints
 
 # SG
 
@@ -62,7 +62,7 @@ resource "aws_security_group" "vpc-endpoint-sg-for-eks" {
   count = var.environment == "dev" ? 1:0
   # All Interface endpoints will be added to this SG. Later, EKS's auto-created 
   # SG will be added to this SG as reference SG with 443 access permission 
-  # as ingress to Endpoints comming from EKS cluster
+  # as ingress to Endpoints come from EKS cluster
   description = "Grouping up endpoints created for EKS works"
   vpc_id      = aws_vpc.project_vpc.id
   tags = {

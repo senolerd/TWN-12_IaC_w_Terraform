@@ -1,4 +1,5 @@
 .idea/*
+.DS_Store
 target
 README_draft.md
 Demo_Project.md

@@ -36,10 +36,6 @@ pipeline {
             }
         }          
 
-// APP_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-
-
-
         stage("Java Maven code build") {
             steps {
                 script {

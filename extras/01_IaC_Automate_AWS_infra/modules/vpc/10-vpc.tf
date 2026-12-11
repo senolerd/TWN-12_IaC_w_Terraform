@@ -47,7 +47,6 @@ resource "aws_subnet" "private_subnets" {
 
 #### Internet access for Public network
 resource "aws_internet_gateway" "IGV" {
-  # Every VPC need a internet gateway at some point
   vpc_id = aws_vpc.project_vpc.id
   region = var.region
   tags = {
