@@ -64,22 +64,29 @@ def iacDeploy(){
 
 def deployApplication() {
     echo '[deployApplication]: SERVER ADDRESS TO SSH: ${EC2_SERVER_IP}'
+    // confirms that the network is up, sshd is running, and key are accepted before your script moves on
+    sh """
+        until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "$EC2_SERVER_IP" "exit" 2>/dev/null; do
+            echo "Waiting for SSH on $EC2_SERVER_IP..."
+            sleep 2
+        done 
+    """
 
-    echo '[deployApplication]: 90 sec sleep before asking ${CTR_ENG} to do something'
-    sleep(time: 90, unit: 'SECONDS')
+    // echo '[deployApplication]: 90 sec sleep before asking ${CTR_ENG} to do something'
+    // sleep(time: 90, unit: 'SECONDS')
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
             
             echo '[deployApplication]: Trying to login docker.io'
-            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
             echo '[deployApplication]: Pulling new image to host'
-            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
+            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
 
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh '''
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "
+                ssh ubuntu@${EC2_SERVER_IP} "
                     ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1 && 
                     while (( `$CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 )); do sleep 1; done &&
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
@@ -92,7 +99,16 @@ def deployApplication() {
 return this
 
             // sh '''
-            //     ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1     
-            //     ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} while (( `$CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 )) ;do sleep 1;done
-            //     ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
+            //     ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1     
+            //     ssh ubuntu@${EC2_SERVER_IP} while (( `$CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 )) ;do sleep 1;done
+            //     ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
             // '''
+
+            // sh '''
+            //     ssh ubuntu@${EC2_SERVER_IP} "
+            //         ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1 && 
+            //         while (( `$CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 )); do sleep 1; done &&
+            //         ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
+            //     "
+            // '''
+            
