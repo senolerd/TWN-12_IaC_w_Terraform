@@ -63,21 +63,19 @@ def iacDeploy(){
 }
 
 def deployApplication() {
-    echo '[deployApplication]: SERVER ADDRESS TO SSH: ${EC2_SERVER_IP}'
-    // confirms that the network is up, sshd is running, and key are accepted before your script moves on
-    sh """
-        until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new "$EC2_SERVER_IP" "exit" 2>/dev/null; do
-            echo "Waiting for SSH on $EC2_SERVER_IP..."
-            sleep 2
-        done 
-    """
-
-    // echo '[deployApplication]: 90 sec sleep before asking ${CTR_ENG} to do something'
-    // sleep(time: 90, unit: 'SECONDS')
+    echo 'Deploying application'
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
-            
+
+            echo '[deployApplication]: SSH connection test to server'
+            sh '''
+                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "exit" 2>/dev/null; do
+                    echo "Waiting for SSH on ${EC2_SERVER_IP}..."
+                    sleep 2
+                done 
+            '''
+
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
