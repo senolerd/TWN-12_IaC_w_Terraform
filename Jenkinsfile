@@ -44,13 +44,13 @@ pipeline {
             }
         }
 
-        // stage("Container Image Build") {
-        //     steps {
-        //         script {
-        //             utils.buildContainerImage()
-        //         }
-        //     }
-        // }
+        stage("OCI Image Build and Push") {
+            steps {
+                script {
+                    utils.buildAndPushOCIImage()
+                }
+            }
+        }
 
         // stage("AWS Infra Deploy w/ EC2") {
         //     steps{

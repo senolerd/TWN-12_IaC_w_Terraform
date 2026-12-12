@@ -3,7 +3,7 @@ def buildMvn() {
     sh "mvn clean package" 
 }
 
-def buildContainerImage(){
+def buildAndPushOCIImage(){
     echo "[buildMvn]: Runtime check"
     sh "$CONTAINER_RUNTIME -v" 
     
@@ -11,13 +11,13 @@ def buildContainerImage(){
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: 'dockerhub-pat-rw', passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-        echo "[buildContainerImage]: Building image"
+        echo "[buildAndPushOCIImage]: Building image"
         sh('${CONTAINER_RUNTIME} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .')
 
-        echo "[buildContainerImage]: logging in to ${env.OCI_REG_ADDR}"
+        echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
         sh('${CONTAINER_RUNTIME} login $OCI_REG_ADDR -u ${USER} -p ${PASS}')
 
-        echo "[buildContainerImage]: pushing image "
+        echo "[buildAndPushOCIImage]: pushing image "
         sh('${CONTAINER_RUNTIME} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}')
     }
 }
@@ -35,7 +35,7 @@ CMD ["-jar", "${jarFile}"]
 }
 
 def iacDeploy(){
-    echo "[createContainerFile]: Creating Containerfile"
+    echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: 'aws_iam_user_access_key', passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         dir("extras/01_IaC_Automate_EC2"){
             sh("""
