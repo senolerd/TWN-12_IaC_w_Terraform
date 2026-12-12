@@ -78,11 +78,11 @@ def deployApplication() {
             sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
 
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
-            sh """
+            sh '''
                 ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1     
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} while (( $(${CTR_ENG} ps -q --filter name=${PROJECT_NAME} | wc -l) > 0 )) ;do sleep 1;done
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} while (( $($CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l) > 0 )) ;do sleep 1;done
                 ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
-            """
+            '''
         }
     }
 }
