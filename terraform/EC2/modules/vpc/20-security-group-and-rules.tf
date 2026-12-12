@@ -13,7 +13,7 @@ resource "aws_vpc_security_group_ingress_rule" "http-ingress" {
   from_port         = 8080
   to_port           = 8080
   ip_protocol       = "tcp"
-  description       = "${var.project_name} http access from outside"
+  description       = "${var.project_name} HTTP access from outside"
   tags = {
     Name = "http_access_for_yall"
   }
@@ -25,21 +25,21 @@ resource "aws_vpc_security_group_ingress_rule" "https-ingress" {
   from_port         = 443
   to_port           = 443
   ip_protocol       = "tcp"
-  description       = "${var.project_name} https access from outside"
+  description       = "${var.project_name} HTTPS access from outside"
   tags = {
     Name = "https access_yall"
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "ssh_ingress_ipv4" {
+resource "aws_vpc_security_group_ingress_rule" "jenkins_ssh_ingress_ipv4" {
   security_group_id = aws_security_group.deployment_SG.id
-  cidr_ipv4         = local.my_ipv4
+  cidr_ipv4         = local.jenkins_ws
   from_port         = 22
   to_port           = 22
   ip_protocol       = "tcp"
-  description       = "${var.project_name} ssh access from terraform installer IPv4"
+  description       = "${var.project_name} SSH access for Jenkins Workstation IPv4"
   tags = {
-    Name = "my_ipv4"
+    Name = "jenkins_ws_access"
   }
 }
 
@@ -61,5 +61,5 @@ data "http" "myipv4" {
 }
 
 locals {
-  my_ipv4 = "${chomp(data.http.myipv4.response_body)}/32"
+  jenkins_ws = "${chomp(data.http.myipv4.response_body)}/32"
 }
