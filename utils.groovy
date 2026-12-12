@@ -5,24 +5,24 @@ def buildMvn() {
 
 def buildAndPushOCIImage(){
     echo "[buildMvn]: Runtime check"
-    sh "$CONTAINER_RUNTIME -v" 
+    sh "$CTR_ENG -v" 
     
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
         echo "[buildAndPushOCIImage]: Building image"
-        sh '${CONTAINER_RUNTIME} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
+        sh '${CTR_ENG} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
-        sh '${CONTAINER_RUNTIME} login $OCI_REG_ADDR -u ${USER} -p ${PASS}'
+        sh '${CTR_ENG} login $OCI_REG_ADDR -u ${USER} -p ${PASS}'
 
         echo "[buildAndPushOCIImage]: pushing image "
-        sh '${CONTAINER_RUNTIME} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+        sh '${CTR_ENG} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
 
         // Post-Build cleaning
-        sh '${CONTAINER_RUNTIME} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
-        sh '${CONTAINER_RUNTIME} image prune -f'
+        sh '${CTR_ENG} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+        sh '${CTR_ENG} image prune -f'
     }
 }
 
@@ -65,25 +65,25 @@ def iacDeploy(){
 def deployApplication() {
     echo '[deployApplication]: SERVER ADDRESS TO SSH: ${EC2_SERVER_IP}'
 
-    echo '[deployApplication]: 90 sec sleep before asking ${CONTAINER_RUNTIME} to do something'
+    echo '[deployApplication]: 90 sec sleep before asking ${CTR_ENG} to do something'
     sleep(time: 90, unit: 'SECONDS')
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
             
-            echo '[deployApplication]: Checking ${CONTAINER_RUNTIME} whether it answers'
-            sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} image ls' " 
+            echo '[deployApplication]: Checking ${CTR_ENG} whether it answers'
+            sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CTR_ENG} image ls' " 
 
             echo '[deployApplication]: Trying to login docker.io'
-            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CONTAINER_RUNTIME} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW" '
+            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW" '
 
             echo '[deployApplication]: Pulling new image to host'
-            sh """ ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CONTAINER_RUNTIME} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}" """
+            sh """ ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}" """
 
-            echo '[deployApplication]: Checking ${CONTAINER_RUNTIME} whether it answers'
+            echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh """
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} rm -f ${env.PROJECT_NAME} || true'
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} run -d -p 8080:8080 --name ${env.PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}' 
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '(( $(${CTR_ENG} ps -q  --filter name=${PROJECT_NAME} | wc -l) > 0 )) && ${CTR_ENG} rm -f ${PROJECT_NAME} || true'                     
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CTR_ENG} run -d -p 8080:8080 --name ${env.PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}' 
             """
         }
     }
