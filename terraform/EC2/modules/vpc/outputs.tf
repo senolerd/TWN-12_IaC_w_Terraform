@@ -1,4 +1,4 @@
-output "Jenkins_Workstation_IP" {
+output "jenkins_ws_ip" {
   value = local.jenkins_ws
 }
 

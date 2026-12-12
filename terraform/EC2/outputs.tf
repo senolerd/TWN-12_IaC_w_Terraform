@@ -1,5 +1,5 @@
-output "my_IPv4" {
-  value = "${module.vpc.my_ipv4} added to SSH access"
+output "jenkins_workstation_ip" {
+  value = "${module.vpc.jenkins_ws_ip} added to SSH access"
 }
 
 output "service_addr" {
