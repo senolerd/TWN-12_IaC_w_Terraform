@@ -41,7 +41,7 @@ CMD ["-jar", "${jarFile}"]
 def iacDeploy(){
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
-        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET}'
+        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region {REGION}'
         dir("terraform/EC2"){
             sh("""
                 terraform init \
