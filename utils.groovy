@@ -71,19 +71,16 @@ def deployApplication() {
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
             
-            echo '[deployApplication]: Checking ${CTR_ENG} whether it answers'
-            sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CTR_ENG} image ls' " 
-
             echo '[deployApplication]: Trying to login docker.io'
-            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW" '
+            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
             echo '[deployApplication]: Pulling new image to host'
-            sh """ ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}" """
+            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
 
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh """
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '(( $(${CTR_ENG} ps -q  --filter name=${PROJECT_NAME} | wc -l) > 0 )) && ${CTR_ENG} rm -f ${PROJECT_NAME} || true'                     
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CTR_ENG} run -d -p 8080:8080 --name ${env.PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}' 
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} (( $(${CTR_ENG} ps -q  --filter name=${PROJECT_NAME} | wc -l) > 0 )) && ${CTR_ENG} rm -f ${PROJECT_NAME} || true                    
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
             """
         }
     }
