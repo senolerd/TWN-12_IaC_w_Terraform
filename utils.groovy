@@ -68,8 +68,8 @@ def deployApplication() {
     echo '[deployApplication]: 90 sec sleep before asking ${CONTAINER_RUNTIME} to do something'
     sleep(time: 90, unit: 'SECONDS')
     
-    sshagent(credentials: ['ec2_pem_for_ubuntu']) {
-        withCredentials([usernamePassword(credentialsId: 'dockerhub-pat-rw', passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
+    sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
+        withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
             
             echo '[deployApplication]: Checking ${CONTAINER_RUNTIME} whether it answers'
             sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} image ls' " 

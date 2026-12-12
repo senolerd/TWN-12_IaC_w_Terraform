@@ -18,7 +18,7 @@ pipeline {
         AWS_CRED_ID = "aws-jenkins-access-key"
         REGION = "us-east-1"
         EC2_KEY_PAIR_NAME = "devops-key" // AWS side 
-        PEM_CRED_ID = "ubuntu-devops-priv-twn12" // "SSH Username with private key" kind of cred at Jenkins side
+        EC2_PRIVATE_KEY_ID = "ubuntu-devops-priv-twn12" // "SSH Username with private key" kind of cred at Jenkins side
 
         // Terraform state S3 backend
         S3_BACKEND_BUCKET = "terraform-states-916371b2c66c" // Bucket should be created before pipeline run
@@ -59,12 +59,6 @@ pipeline {
             }
         }
 
-        // stage("Deploy App to EC2/Podman"){
-        //     steps{
-        //         script{
-        //             utils.deployApplication()
-        //         }
-        //     }
-        // }
+¸
     }
 }
