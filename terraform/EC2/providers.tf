@@ -10,9 +10,11 @@ terraform {
       version = "~> 3.0"
     }
   }
-  backend "s3" {}
+  backend "s3" {
+    # parameterize purpose settings are taken inline at utils.iacDeploy()
+  }
 }
 
 provider "aws" {
-  region = "us-east-1"
+  region = var.region
 }

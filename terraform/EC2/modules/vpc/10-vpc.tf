@@ -14,7 +14,7 @@ resource "aws_default_route_table" "vpc_default_rtb" {
   default_route_table_id = aws_vpc.project_vpc.default_route_table_id
   tags = {
     "Name"         = "${var.project_name}-default-rtb",
-    "controlledBy" = "terraform",
+    "controlledBy" = "terraform"
   }
 }
 

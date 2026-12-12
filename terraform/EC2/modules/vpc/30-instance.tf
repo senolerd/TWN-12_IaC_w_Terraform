@@ -14,6 +14,7 @@ resource "aws_instance" "podman_server" {
         apt install podman -y
         su - ubuntu -c "loginctl enable-linger"
         EOF
+        
 }
 
 data "aws_ami" "ubuntu" {

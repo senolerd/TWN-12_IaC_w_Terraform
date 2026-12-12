@@ -48,7 +48,7 @@ You need these things ready on the Jenkins side:
 
 - Jenkins Maven tool configured (name: `Maven`)
 - A container runtime on the Jenkins agent (Podman or Docker)
-- Terraform binary on the Jenkins agent
+- Terraform ans aws binaries on the Jenkins agent
 - A Git PAT (personal access token), to work with the repository
 - A Jenkins "Username/Password" credential for Docker Hub, with your
   Docker username and a read-write PAT (id used in Jenkinsfile:

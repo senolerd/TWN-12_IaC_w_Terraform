@@ -22,7 +22,7 @@ pipeline {
 
         // Terraform state S3 backend
         S3_BACKEND_BUCKET = "terraform-states-916371b2c66c" // Bucket should be created before pipeline run
-        S3_BACKEND_KEY = "01/terraform.tfstate"
+        S3_BACKEND_KEY = "terraform.tfstate"
     }
     stages {
         stage("init") {
@@ -51,13 +51,13 @@ pipeline {
             }
         }
 
-        // stage("AWS Infra Deploy w/ EC2") {
-        //     steps{
-        //         script {
-        //             utils.iacDeploy()
-        //         }
-        //     }
-        // }
+        stage("AWS Infra Deploy Infra and EC2 Instance") {
+            steps{
+                script {
+                    utils.iacDeploy()
+                }
+            }
+        }
 
         // stage("Deploy App to EC2/Podman"){
         //     steps{

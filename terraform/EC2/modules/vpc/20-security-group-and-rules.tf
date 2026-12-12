@@ -37,7 +37,7 @@ resource "aws_vpc_security_group_ingress_rule" "ssh_ingress_ipv4" {
   from_port         = 22
   to_port           = 22
   ip_protocol       = "tcp"
-  description       = "${var.project_name} ssh access from terrafrom installer IPv4"
+  description       = "${var.project_name} ssh access from terraform installer IPv4"
   tags = {
     Name = "my_ipv4"
   }

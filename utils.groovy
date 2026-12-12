@@ -10,7 +10,7 @@ def buildAndPushOCIImage(){
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
-    withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+    withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
         echo "[buildAndPushOCIImage]: Building image"
         sh '${CONTAINER_RUNTIME} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
 
@@ -19,6 +19,10 @@ def buildAndPushOCIImage(){
 
         echo "[buildAndPushOCIImage]: pushing image "
         sh '${CONTAINER_RUNTIME} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+
+        // Post-Build cleaning
+        sh '${CONTAINER_RUNTIME} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+        sh '${CONTAINER_RUNTIME} image prune -f'
     }
 }
 
@@ -36,12 +40,13 @@ CMD ["-jar", "${jarFile}"]
 
 def iacDeploy(){
     echo "[createContainerFile]: Creating Infrastructure"
-    withCredentials([usernamePassword(credentialsId: 'aws_iam_user_access_key', passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
-        dir("extras/01_IaC_Automate_EC2"){
+    withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
+        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET}'
+        dir("terraform/EC2"){
             sh("""
                 terraform init \
                   -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
-                  -backend-config="key=${env.PROJECT_NAME}/${env.S3_BACKEND_BUCKET}" \
+                  -backend-config="key=${env.S3_BACKEND_KEY}" \
                   -backend-config="region=${env.REGION}"
 
                 terraform validate
@@ -60,25 +65,25 @@ def iacDeploy(){
 def deployApplication() {
     echo '[deployApplication]: SERVER ADDRESS TO SSH: ${EC2_SERVER_IP}'
 
-    echo '[deployApplication]: 90 sec sleep before asking podman to do something'
+    echo '[deployApplication]: 90 sec sleep before asking ${CONTAINER_RUNTIME} to do something'
     sleep(time: 90, unit: 'SECONDS')
     
     sshagent(credentials: ['ec2_pem_for_ubuntu']) {
         withCredentials([usernamePassword(credentialsId: 'dockerhub-pat-rw', passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
             
-            echo '[deployApplication]: Checking podman whether it answers'
-            sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} 'podman image ls' " 
+            echo '[deployApplication]: Checking ${CONTAINER_RUNTIME} whether it answers'
+            sh "ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} image ls' " 
 
             echo '[deployApplication]: Trying to login docker.io'
-            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "podman login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW" '
+            sh 'ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CONTAINER_RUNTIME} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW" '
 
             echo '[deployApplication]: Pulling new image to host'
-            sh """ ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "podman pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}" """
+            sh """ ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} "${CONTAINER_RUNTIME} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}" """
 
-            echo '[deployApplication]: Checking podman whether it answers'
+            echo '[deployApplication]: Checking ${CONTAINER_RUNTIME} whether it answers'
             sh """
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} 'podman rm -f ${env.PROJECT_NAME} || true'
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} 'podman run -d -p 8080:8080 --name ${env.PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}' 
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} rm -f ${env.PROJECT_NAME} || true'
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '${CONTAINER_RUNTIME} run -d -p 8080:8080 --name ${env.PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}' 
             """
         }
     }
