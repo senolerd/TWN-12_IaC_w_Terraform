@@ -1,4 +1,4 @@
-output "Jenkins Workstation IP to add Security Group" {
+output "Jenkins_Workstation_IP" {
   value = local.jenkins_ws
 }
 
