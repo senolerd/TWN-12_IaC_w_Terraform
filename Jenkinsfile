@@ -54,6 +54,14 @@ pipeline {
         stage("AWS Infra Deploy Infra and EC2 Instance") {
             steps{
                 script {
+                    utils.iacDeploy()
+                }
+            }
+        }
+
+        stage("Deploying Application") {
+            steps{
+                script {
                     utils.deployApplication()
                 }
             }
