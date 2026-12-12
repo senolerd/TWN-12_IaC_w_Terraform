@@ -10,15 +10,15 @@ def buildAndPushOCIImage(){
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
-    withCredentials([usernamePassword(credentialsId: 'dockerhub-pat-rw', passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+    withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
         echo "[buildAndPushOCIImage]: Building image"
-        sh('${CONTAINER_RUNTIME} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .')
+        sh '${CONTAINER_RUNTIME} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
-        sh('${CONTAINER_RUNTIME} login $OCI_REG_ADDR -u ${USER} -p ${PASS}')
+        sh '${CONTAINER_RUNTIME} login $OCI_REG_ADDR -u ${USER} -p ${PASS}'
 
         echo "[buildAndPushOCIImage]: pushing image "
-        sh('${CONTAINER_RUNTIME} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}')
+        sh '${CONTAINER_RUNTIME} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
     }
 }
 

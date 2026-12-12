@@ -11,7 +11,7 @@ pipeline {
         CONTAINER_RUNTIME = "podman"
         BASE_IMAGE = "cgr.dev/chainguard/jre:latest"
         OCI_REG_ADDR = "docker.io"
-        DOCKER_CRED_ID= "docker-twn-12-pat-rw" // Jenkins "Username/Password" kind of credential' id for Docker RW mode PAT
+        OCI_REG_CRED_ID = "docker-twn-12-pat-rw" // Jenkins "Username/Password" kind of credential' id for Docker RW mode PAT
 
         // AWS
         INSTANCE_TYPE = "t3.micro"
