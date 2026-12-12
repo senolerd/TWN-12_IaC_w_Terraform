@@ -79,7 +79,7 @@ def deployApplication() {
 
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh """
-                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} (( $(${CTR_ENG} ps -q  --filter name=${PROJECT_NAME} | wc -l) > 0 )) && ${CTR_ENG} rm -f ${PROJECT_NAME} || true                    
+                ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} '(( $($CTR_ENG ps -q  --filter name=${PROJECT_NAME} | wc -l) > 0 )) && ${CTR_ENG} rm -f ${PROJECT_NAME} || true'                    
                 ssh -o StrictHostKeyChecking=no ubuntu@${EC2_SERVER_IP} ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
             """
         }
