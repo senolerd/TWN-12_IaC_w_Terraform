@@ -103,7 +103,7 @@ def versionBump() {
 
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
-        git add pom.xmp
+        git add pom.xml
         git commit -m "Version bump ${SKIP_SIGN}"
     '''
     
