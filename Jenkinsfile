@@ -74,13 +74,13 @@ pipeline {
         //     }
         // }
 
-        // stage('Version Bump') {
-        //     steps{
-        //         script {
-        //             utils.versionBump()
-        //         }
-        //     }
-        // }
-        
+        stage('Version Bump') {
+            steps{
+                script {
+                    utils.versionBump()
+                }
+            }
+        }
+
     }
 }

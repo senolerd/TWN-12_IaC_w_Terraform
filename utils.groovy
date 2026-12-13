@@ -1,9 +1,9 @@
 def buildMvn() {
     echo '[buildMvn]: Building'
-    sh "mvn clean package" 
+    sh "mvn clean package"
 }
 
-def buildAndPushOCIImage(){
+def buildAndPushOCIImage() {
     echo "[buildMvn]: Engine version check"
     sh "$CTR_ENG -v" 
     
@@ -27,7 +27,7 @@ def buildAndPushOCIImage(){
 }
 
 
-def createContainerFile(jarFile){
+def createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
     sh("""
 cat <<EOF > Containerfile
@@ -38,7 +38,7 @@ CMD ["-jar", "${jarFile}"]
     """)
 }
 
-def iacDeploy(){
+def iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION}'
@@ -66,7 +66,7 @@ def deployApplication() {
     echo 'Deploying application'
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
-        withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) { 
+        withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
 
             echo '[deployApplication]: SSH connection test to server'
             sh '''
@@ -94,30 +94,22 @@ def deployApplication() {
     }
 }
 
-def versionBump(){
-    sh '''
-
-    '''
+def versionBump() {
 
     sh '''
         mvn build-helper:parse-version versions:set \
-        -DnewVersion=\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0 \
-        -DgenerateBackupPoms=false
+            -DnewVersion='${parsedVersion.majorVersion}.${parsedVersion.nextMinorVersion}.0' \
+            -q versions:commit
 
-        #git config --local user.name ${GIT_COMMITTER_USER}"
-        #git config --local user.email ${GIT_COMMITTER_EMAIL}
-        #git add pom.xmp
-        #git commit -m "Version bump ${SKIP_SIGN}"
-        #git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}
-
+        git config --local user.name ${GIT_COMMITTER_USER}"
+        git config --local user.email ${GIT_COMMITTER_EMAIL}
+        git add pom.xmp
+        git commit -m "Version bump ${SKIP_SIGN}"
     '''
     
     withCredentials([gitUsernamePassword(credentialsId: 'git-twn-12-rw', gitToolName: 'Default')]) {
-        // some block
-    }
-
+        sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
+   }
 }
-
-
 
 return this
