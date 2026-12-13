@@ -70,8 +70,8 @@ def deployApplication() {
 
             echo '[deployApplication]: SSH connection test to server'
             sh '''
-                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "exit" 2>/dev/null; do
-                    echo "Waiting for SSH on ${EC2_SERVER_IP}..."
+                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
+                    echo "Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
                     sleep 2
                 done 
             '''
@@ -85,9 +85,10 @@ def deployApplication() {
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
-                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1 && 
-                    while (( `$CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 )); do sleep 1; done &&
+                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1
+                    sleep 2
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
+                    # while $CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 ))    ; do sleep 1; done &&
                 "
             '''
         }
