@@ -42,37 +42,37 @@ pipeline {
             }
         }          
 
-        // stage('Java Maven code build') {
-        //     steps {
-        //         script {
-        //             utils.buildMvn()
-        //         }
-        //     }
-        // }
+        stage('Java Maven code build') {
+            steps {
+                script {
+                    utils.buildMvn()
+                }
+            }
+        }
 
-        // stage('OCI Image Build and Push') {
-        //     steps {
-        //         script {
-        //             utils.buildAndPushOCIImage()
-        //         }
-        //     }
-        // }
+        stage('OCI Image Build and Push') {
+            steps {
+                script {
+                    utils.buildAndPushOCIImage()
+                }
+            }
+        }
 
-        // stage('AWS Infra Deploy Infra and EC2 Instance') {
-        //     steps{
-        //         script {
-        //             utils.iacDeploy()
-        //         }
-        //     }
-        // }
+        stage('AWS Infra Deploy Infra and EC2 Instance') {
+            steps{
+                script {
+                    utils.iacDeploy()
+                }
+            }
+        }
 
-        // stage('Deploying Application') {
-        //     steps{
-        //         script {
-        //             utils.deployApplication()
-        //         }
-        //     }
-        // }
+        stage('Deploying Application') {
+            steps{
+                script {
+                    utils.deployApplication()
+                }
+            }
+        }
 
         stage('Version Bump') {
             steps{
