@@ -101,13 +101,13 @@ def versionBump() {
             -DnewVersion='${parsedVersion.majorVersion}.${parsedVersion.nextMinorVersion}.0' \
             -q versions:commit
 
-        git config --local user.name ${GIT_COMMITTER_USER}"
-        git config --local user.email ${GIT_COMMITTER_EMAIL}
+        git config --local user.name "${GIT_COMMITTER_USER}"
+        git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xmp
         git commit -m "Version bump ${SKIP_SIGN}"
     '''
     
-    withCredentials([gitUsernamePassword(credentialsId: 'git-twn-12-rw', gitToolName: 'Default')]) {
+    withCredentials([gitUsernamePassword(credentialsId: GIT_PAT_CRED , gitToolName: 'Default')]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
 }
