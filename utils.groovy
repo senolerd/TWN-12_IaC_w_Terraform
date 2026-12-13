@@ -110,7 +110,7 @@ def versionBump() {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
 
-   echo "server is ready at http://${env.EC2_SERVER_IP}"
+   echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
 
 return this
