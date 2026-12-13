@@ -26,7 +26,6 @@ def buildAndPushOCIImage() {
     }
 }
 
-
 def createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
     sh("""
