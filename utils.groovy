@@ -75,7 +75,7 @@ def deployApplication() {
                     sleep 2
                 done 
             '''
-
+            echo "Server SSH connection OK. Podman installed."
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
@@ -85,10 +85,10 @@ def deployApplication() {
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
-                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1
+                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1 || true
                     sleep 2
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
-                    # while $CTR_ENG ps -q --filter name=$PROJECT_NAME | wc -l` > 0 ))    ; do sleep 1; done &&
+
                 "
             '''
         }
