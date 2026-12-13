@@ -104,7 +104,7 @@ def versionBump() {
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xml
-        git commit -m "Version bump ${SKIP_SIGN}"
+        git commit -m "Version bump ${GIT_SKIP_SIGN}"
     '''
     
     sshagent(credentials: [GIT_PAT_CRED]) {
