@@ -107,7 +107,7 @@ def versionBump() {
         git commit -m "Version bump ${SKIP_SIGN}"
     '''
     
-    withCredentials([gitUsernamePassword(credentialsId: GIT_PAT_CRED , gitToolName: 'Default')]) {
+    sshagent(credentials: [GIT_PAT_CRED]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
 }

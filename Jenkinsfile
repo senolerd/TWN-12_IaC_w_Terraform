@@ -9,7 +9,7 @@ pipeline {
         PROJECT_NAME = 'java-maven-app'
         
         // Git settings
-        GIT_PAT_CRED = 'git-twn-12-rw'
+        GIT_PAT_CRED = 'devops-key-private' // for SSH connection
         GIT_COMMITTER_USER = 'Jenkins Automation'
         GIT_COMMITTER_EMAIL = 'jenkins@example.com'
         GIT_SKIP_SIGN = '[skip ci]'
