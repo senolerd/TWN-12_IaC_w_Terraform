@@ -56,7 +56,6 @@ def iacDeploy() {
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
                     -var="instance_type=${env.INSTANCE_TYPE}"
             """)
-            env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
         }
     }
 }
@@ -73,8 +72,10 @@ def deployApplication() {
                     echo "Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
                     sleep 2
                 done 
+                echo "Server SSH connection OK. Podman installed."
+
             '''
-            echo "Server SSH connection OK. Podman installed."
+            
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
@@ -109,6 +110,8 @@ def versionBump() {
     sshagent(credentials: [GIT_PAT_CRED]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
+   
+    env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
 }
 
 return this
