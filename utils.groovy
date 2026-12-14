@@ -86,16 +86,26 @@ def deployApplication() {
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
-            echo '[deployApplication]: Pulling new image to host'
-            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
 
-            echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
-            sh '''
-                ssh ubuntu@${EC2_SERVER_IP} "
-                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
-                    ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
-                "
-            '''
+            sh """
+                ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls || true
+                scp app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml ubuntu@${EC2_SERVER_IP}:pod_yamls/
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml
+            """
+
+        
+        
+// standalone pod deployment            
+            // echo '[deployApplication]: Pulling new image to host'
+            // sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
+
+            // echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
+            // sh '''
+            //     ssh ubuntu@${EC2_SERVER_IP} "
+            //         ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
+            //         ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
+            //     "
+            // '''
         }
     }
 }
