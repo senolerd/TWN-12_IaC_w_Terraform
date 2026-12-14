@@ -137,21 +137,20 @@ void _generatePodResourceYaml(String user) {
             apiVersion: v1
             kind: Pod
             metadata:
-            labels:
+              name: ${env.PROJECT_NAME}-pod
+              labels:
                 app: ${env.PROJECT_NAME}-pod
-                name: ${env.PROJECT_NAME}-pod
             spec:
-                containers:
+              containers:
                 - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
-                    name: ${env.PROJECT_NAME}
-                    ports:
-                    - containerPort: 8080
-                      hostPort: 8080
-                    securityContext:
-                      runAsNonRoot: true  
+                  name: ${env.PROJECT_NAME}
+                  ports:
+                  - containerPort: 8080
+                    hostPort: 8080
+                  securityContext:
+                    runAsNonRoot: true  
             """.stripIndent().trim() + "\n",
         encoding: 'UTF-8'
-
     )
 }
 
