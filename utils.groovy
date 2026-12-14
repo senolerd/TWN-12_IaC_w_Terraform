@@ -39,17 +39,9 @@ def createContainerFile(jarFile) {
             WORKDIR /app
             COPY target/${jarFile} .
             CMD ["-jar", "${jarFile}"]    
-
             """.stripIndent().trim() + "\n",
         encoding: 'UTF-8'
     )
-    //     sh("""
-    // cat <<EOF > Containerfile
-    // FROM ${env.BASE_IMAGE}
-    // WORKDIR /app
-    // COPY target/${jarFile} .
-    // CMD ["-jar", "${jarFile}"]
-    //     """)
 }
 
 def iacDeploy() {
@@ -101,6 +93,7 @@ def deployApplication() {
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
                     ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
+                    sleep 2
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
                 "
             '''
@@ -120,7 +113,7 @@ def versionBump() {
         git add pom.xml
         git commit -m "Version bump ${GIT_SKIP_SIGN}"
     '''
-    
+
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
@@ -147,7 +140,6 @@ void _generatePodResourceYaml(String user) {
                       hostPort: 8080
                     securityContext:
                       runAsNonRoot: true  
-
             """.stripIndent().trim() + "\n",
         encoding: 'UTF-8'
 
