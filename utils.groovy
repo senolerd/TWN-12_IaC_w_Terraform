@@ -93,7 +93,6 @@ def deployApplication() {
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
                     ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
-                    sleep 2
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
                 "
             '''
