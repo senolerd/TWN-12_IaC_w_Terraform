@@ -11,20 +11,26 @@ void buildAndPushOCIImage() {
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+        
+        env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
+
 
         echo "[buildAndPushOCIImage]: Building image"
-        sh '${CTR_ENG} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
+        sh '${CTR_ENG} build -t ${IMG_REPO_ADDR} .'
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
         sh '${CTR_ENG} login $OCI_REG_ADDR -u ${USER} -p ${PASS}'
 
         echo "[buildAndPushOCIImage]: pushing image "
-        sh '${CTR_ENG} push ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+        sh '${CTR_ENG} push ${IMG_REPO_ADDR}'
+
+        // A CVE scan can be added here.
+        // A pre-run and curl to port can be added here
 
         // Post-Build cleaning
-        sh '${CTR_ENG} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
+        sh '${CTR_ENG} image rm ${IMG_REPO_ADDR}'
         sh '${CTR_ENG} image prune -f'
-        
+
         _generatePodResourceYaml(user= USER)
     }
 }
@@ -41,13 +47,11 @@ void _generatePodResourceYaml(String user) {
                 app: ${env.PROJECT_NAME}-pod
             spec:
               containers:
-                - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
+                - image: ${env.IMG_REPO_ADDR}
                   name: ${env.PROJECT_NAME}
                   ports:
                   - containerPort: 8080
                     hostPort: 8080
-                  securityContext:
-                    runAsNonRoot: true  
             """.stripIndent().trim() + "\n",
         encoding: 'UTF-8'
     )
@@ -109,12 +113,17 @@ void deployApplication() {
             echo "Server SSH connection OK. Podman installed."
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            
+            // Fuse and prepare deployment change of new image existence. 
+            // Instant switch to new deployment for success pull. If image is not reachable just break the pipeline
+            sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
+            echo "New image (${IMG_REPO_ADDR}) pull is OK"
 
-            sh """
+            sh '
                 ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls || true
                 scp app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml ubuntu@${EC2_SERVER_IP}:pod_yamls/
                 ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml
-            """
+            '
         }
     }
 }

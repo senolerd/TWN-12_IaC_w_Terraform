@@ -8,7 +8,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 
 - **Cloud (AWS):** EC2, VPC (subnets, route tables, internet gateway, security groups), S3
 - **Infrastructure as Code:** Terraform (local module, S3 remote state, AWS provider v6, HTTP provider), EC2 user data
-- **Containers:** Podman (Docker-compatible, rootless on the server), Docker Hub, Chainguard JRE base image
+- **Containers:** Podman (Docker-compatible, rootless on the server), Kubernetes-style pod YAML applied with `podman kube play`, Docker Hub, Chainguard JRE base image
 - **CI/CD:** Jenkins (declarative pipeline + `load`ed Groovy helper script), Git/GitHub
 - **Build:** Java 17, Maven, Spring Boot
 - **Tooling:** AWS CLI, SSH, Bash, Linux (Ubuntu 24.04)
@@ -34,7 +34,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 │ build         mvn clean package                                     │
 │ image         generate Containerfile, podman build ─────────────────── push ──> Docker Hub
 │ provision     terraform init / validate / apply ────────────────────── state ──> S3 bucket
-│ deploy        wait for the server, podman pull + run over SSH       │
+│ deploy        copy the pod YAML, podman kube play --replace (SSH)   │
 │ version bump  pom.xml -> next minor ────────────────────────────────── git push [skip ci] ──> GitHub
 └──────────┬───────────────────────────────────┬──────────────────────┘
            │ terraform apply                   │ SSH :22 (Jenkins IP only)
@@ -42,7 +42,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 ┌───────────────────────── VPC 10.10.0.0/16 ──────────────────────────┐
 │ public subnet 10.10.1.0/24  ── route table ──> internet gateway     │
 │   EC2 (Ubuntu 24.04), rootless Podman                               │
-│     java-maven-app container :8080   (image from Docker Hub)        │
+│     java-maven-app-pod :8080   (image from Docker Hub)              │
 │                                                                     │
 │ private subnet 10.10.2.0/24  (reserved, nothing runs in it yet)     │
 └─────────────────────────────────────────────────────────────────────┘
@@ -50,7 +50,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 users ──> http://<server public IP>:8080
 ```
 
-**Design intent:** one pipeline takes the code from a commit to a running container, including the server it runs on. Provisioning is part of every build, but it is idempotent: the first build creates the VPC and the server, and later builds compare the configuration with the state in S3 and normally change nothing. The pipeline doesn't need to know whether the server already exists.
+**Design intent:** one pipeline takes the code from a commit to a running pod, including the server it runs on. Provisioning is part of every build, but it is idempotent: the first build creates the VPC and the server, and later builds compare the configuration with the state in S3 and normally change nothing. The pipeline doesn't need to know whether the server already exists.
 
 ## Repository layout
 
@@ -70,9 +70,9 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 |---|---|---|---|
 | 1 | `init` | – | Reads the version from `pom.xml` with `mvn help:evaluate` and builds the image name |
 | 2 | `Java Maven code build` | `buildMvn()` | `mvn clean package`, which produces the executable Spring Boot JAR |
-| 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, builds the image, pushes it to Docker Hub and removes the local copy |
-| 4 | `AWS Infra Deploy Infra and EC2 Instance` | `iacDeploy()` | Makes sure the state bucket exists, runs `terraform init`, `validate` and `apply`, then reads the server's IP from the Terraform output |
-| 5 | `Deploying Application` | `deployApplication()` | Waits for the server, then replaces the running container with the new version over SSH |
+| 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, builds the image, pushes it to Docker Hub, removes the local copy and generates the pod YAML for this image |
+| 4 | `AWS Deploy VPC Infra and EC2 Instance` | `iacDeploy()` | Makes sure the state bucket exists, runs `terraform init`, `validate` and `apply`, then reads the server's IP from the Terraform output |
+| 5 | `Deploying Application` | `deployApplication()` | Waits for the server, copies the pod YAML to it and replaces the running pod with the new version |
 | 6 | `Version Bump` | `versionBump()` | Sets the next minor version in `pom.xml`, commits it and pushes it to the branch the build came from |
 
 **Traceable image tags.** Images are tagged `<app version>-<short commit>-bid_<build ID>`, for example `1.6.0-b5c835e-bid_42`. A running container can be traced back to its source commit and to the Jenkins build that made it.
@@ -111,8 +111,16 @@ The deploy stage loads the EC2 private key with `sshagent`, so the key is never 
 
 1. waits until the server is ready,
 2. logs Podman on the server in to Docker Hub,
-3. pulls the new image,
-4. removes the old container and starts the new one on port 8080.
+3. copies the pod YAML of this build to `~/pod_yamls/` on the server,
+4. applies it with `podman kube play --replace`, which removes the running pod, pulls the new image and starts the new pod on port 8080.
+
+**A pod YAML instead of `podman run`.** The deployment is described in a file, and the server is told to match it. The first version of this stage removed the old container and typed out a new `podman run` command over SSH, so the port, the name and the image existed only as command-line flags. Now they are in a Kubernetes `Pod` manifest that Podman understands natively, so the server needs no extra tool. Docker Compose follows the same idea, but on a Podman server it would need a separate Compose tool installed.
+
+**One manifest per build.** The image tag changes with every build and `kube play` doesn't fill in variables, so the pipeline writes the manifest itself, the same way it writes the `Containerfile`. The file is named after the version, commit and build, for example `app-pod-1.6.0-b5c835e-bid_42.yaml`, and earlier ones stay on the server. That leaves a history of what was deployed, and a manual way back: every manifest uses the same pod name, so applying an older file replaces the current pod with that version:
+
+```bash
+podman kube play --replace pod_yamls/app-pod-<version>-<commit>-bid_<build ID>.yaml
+```
 
 **Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running, but at that point SSH may not answer yet and user data is still installing packages. The first version of this stage slept for 90 seconds: too long for a server that already exists, and not guaranteed to be enough for a new one. The second version polled SSH, but SSH comes up before Podman is installed. The current loop runs `podman -v` over SSH until it succeeds, which checks the network, the key and the Podman installation at once. On an existing server it passes on the first try.
 
@@ -178,17 +186,19 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 
 **Pipeline**
 
-- **Short downtime on every deployment:** the old container is removed before the new one starts, and there is no rollback if the new version fails to start.
-- **No health check:** the deploy stage succeeds once the container has started. An app that crashes right after that would still get a version bump. Requesting `http://<server>:8080` before the bump would close this gap.
+- **Downtime on every deployment:** `kube play --replace` removes the old pod before it pulls the new image, so the app is offline during the pull. If the pull fails, nothing is running. Pulling the image before replacing the pod would avoid most of this.
+- **Rollback is manual:** an older manifest can be applied by hand, but the pipeline doesn't go back by itself when a new version fails.
+- **No health check:** the deploy stage succeeds once the pod has started. An app that crashes right after that would be restarted over and over by Podman, while the build still passes and bumps the version. Requesting `http://<server>:8080` before the bump would close this gap.
 - **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
 - **No protection against parallel builds:** the job doesn't use `disableConcurrentBuilds()`, and state locking is off (`use_lockfile` is not set on the S3 backend). Two builds at once could write to the same state.
 - **No automated tests:** the Maven build would run them, but the demo app has none.
-- **Podman is fixed on the server side:** `CTR_ENG` selects the engine for most commands, but user data and the wait loop always use Podman.
+- **Podman is fixed on the server side:** `CTR_ENG` selects the engine for the image build, but user data, the wait loop and `kube play` always use Podman.
 
 **Infrastructure**
 
 - **State bucket creation depends on `us-east-1`:** in other regions, `aws s3 mb` fails from the second build on. The bucket also has no versioning, so a damaged state file can't be rolled back.
-- **The app doesn't survive a reboot:** the container has no restart policy or systemd unit. Old images are never removed from the server either, so its disk fills up slowly.
+- **The app doesn't survive a reboot:** Podman restarts the container when it crashes, but no systemd unit starts the pod at boot. A Quadlet `.kube` unit would fix this.
+- **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
 - **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
 - **Unpinned versions:** the base image is `:latest`, and the provider lock file (`.terraform.lock.hcl`) is not committed, so two builds can use different versions.
 - **The module does more than its name says:** `modules/vpc` also contains the security group and the instance. Splitting it into a network and a server module would make the network reusable.
@@ -212,7 +222,7 @@ This is the Module 12 (Infrastructure as Code with Terraform) demo project *Comp
 | CI: build the Java Maven artifact | Stage 2, `buildMvn()` |
 | CI: build and push the image to Docker Hub | Stage 3, `buildAndPushOCIImage()`, with Podman instead of Docker |
 | CD: provision EC2 with Terraform | Stage 4, `iacDeploy()` |
-| CD: deploy the new version with Docker Compose | Stage 5, `deployApplication()`. **Different from the assignment:** the app is a single container, started with `podman run` and not with Docker Compose |
+| CD: deploy the new version with Docker Compose | Stage 5, `deployApplication()`. **Different tool, same idea:** the app is described in a pod YAML that is copied to the server and applied with `podman kube play --replace`. It does the job of the Compose file, in the format Podman supports natively (see [Deployment over SSH](#deployment-over-ssh)) |
 
 Beyond the assignment: automatic version bump with a commit back to GitHub, remote state configured from the pipeline, and an SSH rule that follows the Jenkins host's IP.
 
