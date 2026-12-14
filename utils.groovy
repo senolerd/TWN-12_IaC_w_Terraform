@@ -54,7 +54,8 @@ def iacDeploy() {
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
-                    -var="instance_type=${env.INSTANCE_TYPE}"
+                    -var="instance_type=${env.INSTANCE_TYPE}" \
+                    -var="aws_ami_term=${env.AWS_AMI_TERM}"
             """)
             env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
         }
@@ -84,7 +85,7 @@ def deployApplication() {
             echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
-                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null &2>1 || true
+                    ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
                     sleep 2 
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
                 "

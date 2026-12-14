@@ -1,93 +1,221 @@
-# Java Maven App – CI/CD with Jenkins, Podman and Terraform
+# Java Maven App CI/CD with Terraform — Jenkins, Podman and AWS EC2
 
-This project is a complete CI/CD pipeline for a small Java Maven app. The
-pipeline builds the app, builds and pushes a container image, and then
-creates its own AWS server with Terraform and deploys the app on it. So the
-server is not created by hand before. The pipeline creates it every time.
+A Jenkins pipeline that builds a Spring Boot (Java/Maven) application, packages it as an OCI image with Podman, pushes it to Docker Hub, **provisions its own AWS server with Terraform**, and deploys the new image to that server over SSH. After a successful deployment, the pipeline bumps the application version in `pom.xml` and commits it back to GitHub.
 
-## What the pipeline does
-
-1. Build the Java Maven app and create the jar file.
-2. Build a container image with Podman and push it to Docker Hub.
-3. Provision an EC2 instance on AWS with Terraform (VPC, security group,
-   and the instance itself).
-4. Connect to the new EC2 instance with SSH, pull the new image, and run
-   it with Podman.
+The demo app is not the point. What this repo shows is the provisioning step inside the pipeline: there is no server to prepare by hand and no IP address to copy into a config. Terraform creates the network and the server, its state lives in S3 so every build works on the same infrastructure, and the deploy stage gets the server's address from Terraform's output.
 
 ## Technologies used
 
-Terraform, Jenkins, Podman/Docker, AWS, Git, Java, Maven, Linux, Docker Hub
+- **Cloud (AWS):** EC2, VPC (subnets, route tables, internet gateway, security groups), S3
+- **Infrastructure as Code:** Terraform (local module, S3 remote state, AWS provider v6, HTTP provider), EC2 user data
+- **Containers:** Podman (Docker-compatible, rootless on the server), Docker Hub, Chainguard JRE base image
+- **CI/CD:** Jenkins (declarative pipeline + `load`ed Groovy helper script), Git/GitHub
+- **Build:** Java 17, Maven, Spring Boot
+- **Tooling:** AWS CLI, SSH, Bash, Linux (Ubuntu 22.04)
 
-## Pipeline stages
+## Table of contents
 
-The pipeline is defined in `Jenkinsfile`. The real work for each stage is in
-`utils.groovy`.
+- [Architecture](#architecture)
+- [Repository layout](#repository-layout)
+- [CI/CD pipeline (Jenkins)](#cicd-pipeline-jenkins)
+- [Infrastructure (Terraform)](#infrastructure-terraform)
+- [Deployment over SSH](#deployment-over-ssh)
+- [Getting started](#getting-started)
+- [Security notes](#security-notes)
+- [Known limitations / next steps](#known-limitations--next-steps)
+- [Bootcamp assignment coverage](#bootcamp-assignment-coverage)
+- [Credits](#credits)
 
-| Stage                         | What it does                                              | Function in utils.groovy |
-|-------------------------------|------------------------------------------------------------|---------------------------|
-| init                           | Reads the app version from Maven, builds the image name    | –                         |
-| Java Maven code build          | Runs `mvn clean package`                                    | `buildMvn()`              |
-| Container Image Build          | Creates the Containerfile, builds the image, pushes to Docker Hub | `buildContainerImage()` / `createContainerFile()` |
-| AWS Infra Deploy w/ EC2        | Runs `terraform init` (with the S3 backend config), `validate` and `apply` to create the EC2 server | `iacDeploy()`             |
-| Deploy App to EC2/Podman       | SSH into the server, pulls the new image, runs it with Podman | `deployApplication()`     |
-
-## Repository structure
+## Architecture
 
 ```
-Jenkinsfile                              # pipeline definition
-utils.groovy                             # pipeline logic (build, deploy, provision)
-pom.xml                                  # Maven config for the Java app
-src/main/java/com/example/Application.java  # small Spring Boot app
-extras/01_IaC_Automate_AWS_infra/        # Terraform code (VPC + EC2, used by this project)
-extras/02_IaC_Automate_EKS_provision/    # a different exercise, not part of this project
+┌────────────────────────────── Jenkins ──────────────────────────────┐
+│ init          app version from pom.xml, image name                  │
+│ build         mvn clean package                                     │
+│ image         generate Containerfile, podman build ─────────────────── push ──> Docker Hub
+│ provision     terraform init / validate / apply ────────────────────── state ──> S3 bucket
+│ deploy        wait for the server, podman pull + run over SSH       │
+│ version bump  pom.xml -> next minor ────────────────────────────────── git push [skip ci] ──> GitHub
+└──────────┬───────────────────────────────────┬──────────────────────┘
+           │ terraform apply                   │ SSH :22 (Jenkins IP only)
+           v                                   v
+┌───────────────────────── VPC 10.10.0.0/16 ──────────────────────────┐
+│ public subnet 10.10.1.0/24  ── route table ──> internet gateway     │
+│   EC2 (Ubuntu 22.04), rootless Podman                               │
+│     java-maven-app container :8080   (image from Docker Hub)        │
+│                                                                     │
+│ private subnet 10.10.2.0/24  (reserved, nothing runs in it yet)     │
+└─────────────────────────────────────────────────────────────────────┘
+
+users ──> http://<server public IP>:8080
 ```
 
-## Before you run it
+**Design intent:** one pipeline takes the code from a commit to a running container, including the server it runs on. Provisioning is part of every build, but it is idempotent: the first build creates the VPC and the server, and later builds compare the configuration with the state in S3 and normally change nothing. The pipeline doesn't need to know whether the server already exists.
 
-You need these things ready on the Jenkins side:
+## Repository layout
 
-- Jenkins Maven tool configured (name: `Maven`)
-- A container runtime on the Jenkins agent (Podman or Docker)
-- Terraform ans aws binaries on the Jenkins agent
-- A Git PAT (personal access token), to work with the repository
-- A Jenkins "Username/Password" credential for Docker Hub, with your
-  Docker username and a read-write PAT (id used in Jenkinsfile:
-  `dockerhub-pat-rw`)
-- A Jenkins "Username/Password" credential for AWS, with the IAM user's
-  `aws_access_key_id` as username and `aws_secret_access_key` as password
-  (id used in Jenkinsfile: `aws_iam_user_access_key`)
-- A Jenkins SSH credential for the EC2 instance's key pair (id used in
-  Jenkinsfile: `ec2_pem_for_ubuntu`)
-- An AWS key pair with the same name as `EC2_KEY_PAIR_NAME` in the
-  Jenkinsfile
-- An S3 bucket for the Terraform state, created before the pipeline runs
-  (name must match `S3_BACKEND_BUCKET` in the Jenkinsfile)
+| Path | Purpose |
+|---|---|
+| `src/`, `pom.xml` | The Spring Boot application and its Maven build |
+| `Jenkinsfile` | Declarative pipeline: stage order and all settings (image, registry, AWS region, instance type, state bucket, credential IDs) |
+| `utils.groovy` | Pipeline step logic, loaded with `load` from the `Jenkinsfile` |
+| `terraform/EC2/` | Terraform root module: providers, S3 backend, input variables, outputs |
+| `terraform/EC2/modules/vpc/` | Local module with the network, the security group and the EC2 instance |
 
-## Main environment variables (in Jenkinsfile)
+## CI/CD pipeline (Jenkins)
 
-| Variable            | Meaning                                      |
-|---------------------|-----------------------------------------------|
-| `CONTAINER_RUNTIME`  | container tool used on the Jenkins agent (podman) |
-| `BASE_IMAGE`         | base image for the app's container            |
-| `OCI_REG_ADDR`       | container registry address (docker.io)        |
-| `INSTANCE_TYPE`      | EC2 instance type (t3.micro)                  |
-| `REGION`             | AWS region (us-east-1)                        |
-| `EC2_KEY_PAIR_NAME`  | AWS key pair name, used by Terraform and SSH  |
-| `PROJECT_NAME`       | app/project name, used in the image name and passed to Terraform |
-| `S3_BACKEND_BUCKET`  | S3 bucket for the Terraform state, must exist before the pipeline runs |
-| `S3_BACKEND_KEY`     | key (path) of the state file inside the S3 bucket |
+The `Jenkinsfile` holds the order of the stages and the settings. The step logic lives in [`utils.groovy`](utils.groovy), which is loaded with `load` in the `init` stage. It is not a Jenkins Shared Library: those are for code reused across many repos, and these steps belong only to this project, so they are versioned together with it.
 
-## Notes
+| # | Stage | Function | What it does |
+|---|---|---|---|
+| 1 | `init` | – | Reads the version from `pom.xml` with `mvn help:evaluate` and builds the image name |
+| 2 | `Java Maven code build` | `buildMvn()` | `mvn clean package`, which produces the executable Spring Boot JAR |
+| 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, builds the image, pushes it to Docker Hub and removes the local copy |
+| 4 | `AWS Infra Deploy Infra and EC2 Instance` | `iacDeploy()` | Makes sure the state bucket exists, runs `terraform init`, `validate` and `apply`, then reads the server's IP from the Terraform output |
+| 5 | `Deploying Application` | `deployApplication()` | Waits for the server, then replaces the running container with the new version over SSH |
+| 6 | `Version Bump` | `versionBump()` | Sets the next minor version in `pom.xml`, commits it and pushes it to the branch the build came from |
 
-- The Terraform state uses an S3 backend. The backend block in
-  `providers.tf` is empty on purpose. The bucket, key and region are
-  given at `terraform init`, as `-backend-config` options, inside
-  `iacDeploy()` in `utils.groovy`. This way the backend settings come
-  from Jenkins env vars, not from a fixed value in the Terraform code.
-- There is no `Containerfile` checked into the repo. It is generated by
-  `createContainerFile()` in `utils.groovy`, during the build.
-- The Terraform code creates an Ubuntu 22.04 EC2 instance and installs
-  Podman on it automatically (see `user_data` in
-  `extras/01_IaC_Automate_AWS_infra/modules/vpc/30-instance.tf`).
-- This is a learning project, built while following a DevOps course
-  (Terraform / Infrastructure as Code module).
+**Traceable image tags.** Images are tagged `<app version>-<short commit>-bid_<build ID>`, for example `1.6.0-b5c835e-bid_42`. A running container can be traced back to its source commit and to the Jenkins build that made it.
+
+**Generated Containerfile.** The JAR's file name changes with every version, so the `Containerfile` is written during the build with the current name and is not kept in the repo. The base image's entrypoint is already `java`, which is why its `CMD` is only `["-jar", "<file>.jar"]`.
+
+**Version bump comes last.** It runs only when every earlier stage has succeeded, so a failed build doesn't use up a version number. `build-helper:parse-version` and `versions:set` turn `1.6.0` into `1.7.0`. Jenkins checks out a commit rather than a branch (detached HEAD), so the push names its target explicitly: `git push origin HEAD:<branch>`.
+
+**Avoiding a build loop.** The pipeline pushes to the same repo it builds from, so its own commit could trigger the next build. The commit message carries `[skip ci]`, but that is only a convention: Jenkins doesn't act on it by itself. The job has to be configured to ignore those commits (see [Getting started](#getting-started)).
+
+## Infrastructure (Terraform)
+
+`terraform/EC2` calls one local module that creates:
+
+| Resource | Details |
+|---|---|
+| VPC | `10.10.0.0/16`, DNS hostnames enabled |
+| Public subnet | `10.10.1.0/24`, gives instances a public IP, routed to the internet gateway |
+| Private subnet | `10.10.2.0/24`, no internet route, not used yet |
+| Security group | Inbound 8080 and 443 from anywhere, 22 only from the Jenkins host's public IP. All outbound traffic is allowed |
+| EC2 instance | Latest Ubuntu 22.04 image from Canonical, `t3.micro`, Podman installed at first boot |
+
+**Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/EC2/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
+
+**The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. In `us-east-1`, creating a bucket you already own succeeds, so this is safe to repeat on every build. Other regions return an error instead (see [Known limitations](#known-limitations--next-steps)).
+
+**SSH opens itself only for Jenkins.** The `http` data source asks `icanhazip.com` for the public IP of the machine running Terraform, and the security group allows port 22 only from that address (`/32`). If the Jenkins host gets a new IP, the next build updates the rule before the deploy stage needs SSH. The rule always follows whoever ran `apply` last, so applying from a laptop moves SSH access to the laptop until the next build.
+
+**First boot.** The instance's user data installs Podman and runs `loginctl enable-linger` for the `ubuntu` user. The containers are rootless, which means they belong to that user's session. Without lingering, systemd can end that session when the pipeline's SSH connection closes, and the container would stop with it.
+
+**When the server is replaced.** The instance uses the newest matching Ubuntu image (`most_recent = true`). When Canonical publishes a new one, the next `apply` replaces the server, because an instance's image can't be changed in place. The pipeline handles this without changes, since it reads the IP after every `apply` and deploys again, but the app's address changes and it is offline in the meantime.
+
+## Deployment over SSH
+
+The deploy stage loads the EC2 private key with `sshagent`, so the key is never written to the workspace. Then it:
+
+1. waits until the server is ready,
+2. logs Podman on the server in to Docker Hub,
+3. pulls the new image,
+4. removes the old container and starts the new one on port 8080.
+
+**Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running, but at that point SSH may not answer yet and user data is still installing packages. The first version of this stage slept for 90 seconds: too long for a server that already exists, and not guaranteed to be enough for a new one. The second version polled SSH, but SSH comes up before Podman is installed. The current loop runs `podman -v` over SSH until it succeeds, which checks the network, the key and the Podman installation at once. On an existing server it passes on the first try.
+
+**Host keys.** The first connection uses `StrictHostKeyChecking=accept-new`: an unknown server is accepted and remembered, but a server whose key has changed is refused. The earlier `StrictHostKeyChecking=no` would have connected in both cases.
+
+## Getting started
+
+**On the Jenkins agent:** Podman, Terraform, AWS CLI, Git, an SSH client and JDK 17.
+
+**In Jenkins:** the Pipeline, Git, Credentials Binding and SSH Agent plugins, and a Maven installation named `Maven` in the global tool configuration.
+
+**In AWS:** an EC2 key pair named `devops-key` in `us-east-1`. Terraform refers to it by name and doesn't create it, so the private key never ends up in the Terraform state.
+
+1. **Create the Jenkins credentials:**
+
+   | Credential ID | Type | Purpose |
+   |---|---|---|
+   | `docker-twn-12-pat-rw` | Username with password: Docker Hub username + read/write access token | Push from Jenkins, pull on the server |
+   | `aws-jenkins-access-key` | Username with password: access key ID + secret access key | Terraform and AWS CLI. The identity needs rights on EC2/VPC and on the state bucket |
+   | `ubuntu-devops-priv-twn12` | SSH username with private key: the private half of `devops-key` | SSH to the server |
+   | `devops-key-private` | SSH username with private key: a key with write access to the GitHub repo | Push the version bump |
+
+2. **Edit the `environment` block of the `Jenkinsfile`.** `S3_BACKEND_BUCKET` must be changed, because bucket names are globally unique. Check the credential IDs, `EC2_KEY_PAIR_NAME`, `INSTANCE_TYPE` and the commit identity too. If you change `REGION`, also change the availability zones in [`terraform.tfvars`](terraform/EC2/terraform.tfvars) and create the state bucket yourself.
+
+3. **Create a Pipeline job** with *Pipeline script from SCM*, using the repo's **SSH** URL (the version bump pushes with an SSH key). If the job is triggered by *Poll SCM*, add the *Polling ignores commits with certain messages* behaviour with `(?s).*\[skip ci\].*`.
+
+4. **Run the job.** The last stage prints the app's address:
+
+   ```
+   server is ready at http://<server public IP>:8080
+   ```
+
+**Teardown.** The pipeline has no destroy stage. With AWS credentials set in your shell, and the same values as in the `Jenkinsfile`:
+
+```bash
+cd terraform/EC2
+
+terraform init \
+  -backend-config="bucket=<S3_BACKEND_BUCKET>" \
+  -backend-config="key=terraform.tfstate" \
+  -backend-config="region=us-east-1"
+
+terraform destroy \
+  -var="project_name=java-maven-app" \
+  -var="region=us-east-1" \
+  -var="keypair_name=devops-key" \
+  -var="instance_type=t3.micro"
+```
+
+The state bucket is not managed by Terraform, so it stays. Delete it separately, and only after `destroy` has finished.
+
+## Security notes
+
+- SSH is open only to the Jenkins host's public IP, not to the internet.
+- All secrets are Jenkins credentials, exposed only inside `withCredentials` and `sshagent` blocks. Nothing secret is in the repo.
+- Commands that use passwords are written in single-quoted Groovy strings, so the shell fills in the values. With double quotes, Groovy would put the secret into the command text itself.
+- The EC2 private key is not managed by Terraform, so it is not in the state file.
+- Podman runs rootless on the server: the container runs under the `ubuntu` user, not under a root daemon.
+- The app image uses Chainguard's minimal JRE base image, which runs as a non-root user by default.
+
+## Known limitations / next steps
+
+**Pipeline**
+
+- **Container replacement relies on a fixed wait:** on the server, the old container is removed in the background and the new one starts after `sleep 2`. If the removal takes longer, the new container fails to start because the name or port is still in use.
+- **No health check:** the deploy stage succeeds once the container has started. An app that crashes right after that would still get a version bump. Requesting `http://<server>:8080` before the bump would close this gap.
+- **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
+- **No protection against parallel builds:** the job doesn't use `disableConcurrentBuilds()`, and state locking is off (`use_lockfile` is not set on the S3 backend). Two builds at once could write to the same state.
+- **No automated tests:** the Maven build would run them, but the demo app has none.
+- **Podman is fixed on the server side:** `CTR_ENG` selects the engine for most commands, but user data and the wait loop always use Podman.
+
+**Infrastructure**
+
+- **State bucket creation depends on `us-east-1`:** in other regions, `aws s3 mb` fails from the second build on. The bucket also has no versioning, so a damaged state file can't be rolled back.
+- **The app doesn't survive a reboot:** the container has no restart policy or systemd unit. Old images are never removed from the server either, so its disk fills up slowly.
+- **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
+- **Unpinned versions:** the base image is `:latest`, and the provider lock file (`.terraform.lock.hcl`) is not committed, so two builds can use different versions.
+- **The module does more than its name says:** `modules/vpc` also contains the security group and the instance. Splitting it into a network and a server module would make the network reusable.
+
+**Credentials**
+
+- **The server gets the read/write Docker Hub token,** although it only pulls, and neither Jenkins nor the server logs out afterwards. A separate read-only token would be enough for the server.
+- **Passwords are passed with `-p`,** which makes them visible in the process list while the command runs. `--password-stdin` avoids that.
+- **Long-lived AWS access key:** an instance profile or OIDC federation would remove the static key.
+
+## Bootcamp assignment coverage
+
+This is the Module 12 (Infrastructure as Code with Terraform) demo project *Complete CI/CD with Terraform*.
+
+| Requirement | Where it is |
+|---|---|
+| Create an SSH key pair | Created in AWS outside this repo, used by name (`EC2_KEY_PAIR_NAME`). The private key is a Jenkins credential |
+| Install Terraform in Jenkins | Setup of the Jenkins agent, listed under [Getting started](#getting-started). Not automated in this repo |
+| Terraform configuration in the app's repo | [`terraform/EC2/`](terraform/EC2) |
+| "Provision" step in the `Jenkinsfile` | Stage 4, `iacDeploy()` |
+| CI: build the Java Maven artifact | Stage 2, `buildMvn()` |
+| CI: build and push the image to Docker Hub | Stage 3, `buildAndPushOCIImage()`, with Podman instead of Docker |
+| CD: provision EC2 with Terraform | Stage 4, `iacDeploy()` |
+| CD: deploy the new version with Docker Compose | Stage 5, `deployApplication()`. **Different from the assignment:** the app is a single container, started with `podman run` and not with Docker Compose |
+
+Beyond the assignment: automatic version bump with a commit back to GitHub, remote state configured from the pipeline, and an SSH rule that follows the Jenkins host's IP.
+
+## Credits
+
+- The application is a generic Spring Boot boilerplate. It exists only to give the pipeline something to build.
+- The pipeline, Groovy helper script and Terraform configuration are my own work, built for the Terraform module of the [TechWorld with Nana DevOps Bootcamp](https://www.techworld-with-nana.com/devops-bootcamp).

@@ -13,8 +13,7 @@ resource "aws_instance" "podman_server" {
         apt update -y
         apt install podman -y
         su - ubuntu -c "loginctl enable-linger"
-        EOF
-        
+        EOF   
 }
 
 data "aws_ami" "ubuntu" {
@@ -22,7 +21,7 @@ data "aws_ami" "ubuntu" {
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+    values = [var.aws_ami_term]
   }
 
   filter {

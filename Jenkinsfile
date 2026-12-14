@@ -22,6 +22,9 @@ pipeline {
 
         // AWS
         INSTANCE_TYPE = 't3.micro'
+        // AWS_AMI_TERM = 'ubuntu/images/hvm-ssd-gp3/ubuntu-resolute-26.04-amd64-server-*' // Ubuntu 26.04 LTS 64-bit(x86)
+        AWS_AMI_TERM = 'ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*' // Ubuntu 24.04 LTS 64-bit(x86)
+        
         AWS_CRED_ID = 'aws-jenkins-access-key'
         REGION = 'us-east-1'
         EC2_KEY_PAIR_NAME = 'devops-key' // AWS side 

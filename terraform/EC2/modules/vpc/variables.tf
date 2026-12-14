@@ -25,6 +25,8 @@ variable "keypair_name" {
   type = string
 }
 
+variable "aws_ami_term" { type= string }
+
 
 
 
