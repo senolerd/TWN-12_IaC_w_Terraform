@@ -111,8 +111,11 @@ The deploy stage loads the EC2 private key with `sshagent`, so the key is never 
 
 1. waits until the server is ready,
 2. logs Podman on the server in to Docker Hub,
-3. copies the pod YAML of this build to `~/pod_yamls/` on the server,
-4. applies it with `podman kube play --replace`, which removes the running pod, pulls the new image and starts the new pod on port 8080.
+3. pulls the new image on the server,
+4. copies the pod YAML of this build to `~/pod_yamls/` on the server,
+5. applies it with `podman kube play --replace`, which removes the running pod and starts the new one on port 8080.
+
+**The pull is a safety check.** `kube play` could pull the image itself, but `--replace` removes the old pod first. The app would be offline during the download, and a failed pull would leave nothing running. With a separate pull before it, a missing image or a registry problem stops the pipeline while the old version is still serving, and the switch uses an image that is already on the server.
 
 **A pod YAML instead of `podman run`.** The deployment is described in a file, and the server is told to match it. The first version of this stage removed the old container and typed out a new `podman run` command over SSH, so the port, the name and the image existed only as command-line flags. Now they are in a Kubernetes `Pod` manifest that Podman understands natively, so the server needs no extra tool. Docker Compose follows the same idea, but on a Podman server it would need a separate Compose tool installed.
 
@@ -186,13 +189,13 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 
 **Pipeline**
 
-- **Downtime on every deployment:** `kube play --replace` removes the old pod before it pulls the new image, so the app is offline during the pull. If the pull fails, nothing is running. Pulling the image before replacing the pod would avoid most of this.
+- **Short downtime on every deployment:** the old pod is removed before the new one starts, because both need port 8080. Avoiding it would take a second port and a reverse proxy in front.
 - **Rollback is manual:** an older manifest can be applied by hand, but the pipeline doesn't go back by itself when a new version fails.
 - **No health check:** the deploy stage succeeds once the pod has started. An app that crashes right after that would be restarted over and over by Podman, while the build still passes and bumps the version. Requesting `http://<server>:8080` before the bump would close this gap.
 - **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
 - **No protection against parallel builds:** the job doesn't use `disableConcurrentBuilds()`, and state locking is off (`use_lockfile` is not set on the S3 backend). Two builds at once could write to the same state.
 - **No automated tests:** the Maven build would run them, but the demo app has none.
-- **Podman is fixed on the server side:** `CTR_ENG` selects the engine for the image build, but user data, the wait loop and `kube play` always use Podman.
+- **Podman is fixed on the server side:** `CTR_ENG` selects the engine for the image build, but user data, the wait loop, the pull on the server and `kube play` always use Podman.
 
 **Infrastructure**
 

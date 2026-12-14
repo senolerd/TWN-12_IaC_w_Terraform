@@ -31,13 +31,14 @@ void buildAndPushOCIImage() {
         sh '${CTR_ENG} image rm ${IMG_REPO_ADDR}'
         sh '${CTR_ENG} image prune -f'
 
-        _generatePodResourceYaml(user= USER)
+        _generatePodResourceYaml()
     }
 }
 
-void _generatePodResourceYaml(String user) {
+void _generatePodResourceYaml() {
+    env.APP_POD_YAML = "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
     writeFile(
-        file: "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml",
+        file: env.APP_POD_YAML,
         text: """
             apiVersion: v1
             kind: Pod
@@ -121,8 +122,8 @@ void deployApplication() {
 
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls > /dev/null 2>&1|| true
-                scp app-pod-${APP_VERSION}-${GIT_COMMIT.take(7)}-bid_${BUILD_ID}.yaml ubuntu@${EC2_SERVER_IP}:pod_yamls/
-                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${BUILD_ID}.yaml
+                scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/${env.APP_POD_YAML}
             """
         }
     }
