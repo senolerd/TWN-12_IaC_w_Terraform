@@ -32,13 +32,16 @@ def buildAndPushOCIImage() {
 def createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
 
-    writeFile file 'Containerfile', text: """
-        FROM ${env.BASE_IMAGE}
-        WORKDIR /app
-        COPY target/${jarFile} .
-        CMD ["-jar", "${jarFile}"]    
-    """.stripIndent().trim()
-
+    writeFile(
+        file: 'Containerfile',
+        text: text: """
+            FROM ${env.BASE_IMAGE}
+            WORKDIR /app
+            COPY target/${jarFile} .
+            CMD ["-jar", "${jarFile}"]    
+        """.stripIndent().trim(),
+        encoding: 'UTF-8'
+    )
     //     sh("""
     // cat <<EOF > Containerfile
     // FROM ${env.BASE_IMAGE}
@@ -125,23 +128,28 @@ def versionBump() {
 }
 
 void _generatePodResourceYaml(String user) {
-    writeFile file "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml", text: """
-        apiVersion: v1
-        kind: Pod
-        metadata:
-          labels:
-            app: ${env.PROJECT_NAME}-pod
-          name: ${env.PROJECT_NAME}-pod
-        spec:
-          containers:
-          - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
-            name: ${env.PROJECT_NAME}
-            ports:
-            - containerPort: 8080
-              hostPort: 8080
-            securityContext:
-              runAsNonRoot: true   
-    """.stripIndent().trim()
+    writeFile(
+        file: "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml", 
+        text: """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+            labels:
+                app: ${env.PROJECT_NAME}-pod
+            name: ${env.PROJECT_NAME}-pod
+            spec:
+            containers:
+            - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
+                name: ${env.PROJECT_NAME}
+                ports:
+                - containerPort: 8080
+                hostPort: 8080
+                securityContext:
+                runAsNonRoot: true   
+        """.stripIndent().trim(),
+        encoding: 'UTF-8'
+
+    )
 }
 
 return this
