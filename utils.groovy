@@ -25,7 +25,7 @@ def buildAndPushOCIImage() {
         sh '${CTR_ENG} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
         sh '${CTR_ENG} image prune -f'
         
-        def _generatePodResourceYaml(user= "${USER}")
+        def _generatePodResourceYaml(user= USER)
     }
 }
 
