@@ -1,9 +1,9 @@
-def buildMvn() {
+void buildMvn() {
     echo '[buildMvn]: Building'
     sh "mvn clean package"
 }
 
-def buildAndPushOCIImage() {
+void buildAndPushOCIImage() {
     echo "[buildMvn]: Engine version check"
     sh "$CTR_ENG -v" 
     
@@ -29,7 +29,31 @@ def buildAndPushOCIImage() {
     }
 }
 
-def createContainerFile(jarFile) {
+void _generatePodResourceYaml(String user) {
+    writeFile(
+        file: "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml",
+        text: """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: ${env.PROJECT_NAME}-pod
+              labels:
+                app: ${env.PROJECT_NAME}-pod
+            spec:
+              containers:
+                - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
+                  name: ${env.PROJECT_NAME}
+                  ports:
+                  - containerPort: 8080
+                    hostPort: 8080
+                  securityContext:
+                    runAsNonRoot: true  
+            """.stripIndent().trim() + "\n",
+        encoding: 'UTF-8'
+    )
+}
+
+void createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
 
     writeFile(
@@ -44,7 +68,7 @@ def createContainerFile(jarFile) {
     )
 }
 
-def iacDeploy() {
+void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION}'
@@ -69,7 +93,7 @@ def iacDeploy() {
     }
 }
 
-def deployApplication() {
+void deployApplication() {
     echo 'Deploying application'
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
@@ -86,31 +110,16 @@ def deployApplication() {
             echo '[deployApplication]: Trying to login docker.io'
             sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
 
-
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls || true
                 scp app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml ubuntu@${EC2_SERVER_IP}:pod_yamls/
                 ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml
             """
-
-        
-        
-// standalone pod deployment            
-            // echo '[deployApplication]: Pulling new image to host'
-            // sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pull ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}'
-
-            // echo '[deployApplication]: Checking ${CTR_ENG} whether is there running app, if so delete first, then run new version'
-            // sh '''
-            //     ssh ubuntu@${EC2_SERVER_IP} "
-            //         ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
-            //         ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
-            //     "
-            // '''
         }
     }
 }
 
-def versionBump() {
+void versionBump() {
 
     sh '''
         mvn build-helper:parse-version versions:set \
@@ -128,30 +137,6 @@ def versionBump() {
    }
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
-}
-
-void _generatePodResourceYaml(String user) {
-    writeFile(
-        file: "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml", 
-        text: """
-            apiVersion: v1
-            kind: Pod
-            metadata:
-              name: ${env.PROJECT_NAME}-pod
-              labels:
-                app: ${env.PROJECT_NAME}-pod
-            spec:
-              containers:
-                - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
-                  name: ${env.PROJECT_NAME}
-                  ports:
-                  - containerPort: 8080
-                    hostPort: 8080
-                  securityContext:
-                    runAsNonRoot: true  
-            """.stripIndent().trim() + "\n",
-        encoding: 'UTF-8'
-    )
 }
 
 return this
