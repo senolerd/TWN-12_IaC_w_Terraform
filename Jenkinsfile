@@ -9,7 +9,7 @@ pipeline {
         PROJECT_NAME = 'java-maven-app'
         
         // Git settings
-        GIT_PAT_CRED = 'devops-key-private' // for SSH connection
+        GIT_SSH_PRIV_KEY_ID = 'devops-key-private' // for SSH connection
         GIT_COMMITTER_USER = 'Jenkins Automation'
         GIT_COMMITTER_EMAIL = 'jenkins@example.com'
         GIT_SKIP_SIGN = '[skip ci]'
@@ -61,7 +61,7 @@ pipeline {
             }
         }
 
-        stage('AWS Infra Deploy Infra and EC2 Instance') {
+        stage('AWS Deploy VPC Infra and EC2 Instance') {
             steps{
                 script {
                     utils.iacDeploy()

@@ -11,6 +11,7 @@ def buildAndPushOCIImage() {
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+
         echo "[buildAndPushOCIImage]: Building image"
         sh '${CTR_ENG} build -t ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME} .'
 
@@ -23,18 +24,28 @@ def buildAndPushOCIImage() {
         // Post-Build cleaning
         sh '${CTR_ENG} image rm ${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}'
         sh '${CTR_ENG} image prune -f'
+        
+        def _generatePodResourceYaml(user: "${USER}")
     }
 }
 
 def createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
-    sh("""
-cat <<EOF > Containerfile
-FROM ${env.BASE_IMAGE}
-WORKDIR /app
-COPY target/${jarFile} .
-CMD ["-jar", "${jarFile}"]
-    """)
+
+    writeFile file 'Containerfile', text: """
+        FROM ${env.BASE_IMAGE}
+        WORKDIR /app
+        COPY target/${jarFile} .
+        CMD ["-jar", "${jarFile}"]    
+    """.stripIndent().trim()
+
+    //     sh("""
+    // cat <<EOF > Containerfile
+    // FROM ${env.BASE_IMAGE}
+    // WORKDIR /app
+    // COPY target/${jarFile} .
+    // CMD ["-jar", "${jarFile}"]
+    //     """)
 }
 
 def iacDeploy() {
@@ -86,7 +97,6 @@ def deployApplication() {
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "
                     ${CTR_ENG} rm -f ${PROJECT_NAME} > /dev/null 2>&1 || true
-                    sleep 2 
                     ${CTR_ENG} run -d -p 8080:8080 --name ${PROJECT_NAME} ${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}
                 "
             '''
@@ -107,11 +117,31 @@ def versionBump() {
         git commit -m "Version bump ${GIT_SKIP_SIGN}"
     '''
     
-    sshagent(credentials: [GIT_PAT_CRED]) {
+    sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
+}
+
+void _generatePodResourceYaml(String user) {
+    writeFile file "app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml", text: """
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          labels:
+            app: ${env.PROJECT_NAME}-pod
+          name: ${env.PROJECT_NAME}-pod
+        spec:
+          containers:
+          - image: ${OCI_REG_ADDR}/${user}/${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}
+            name: ${env.PROJECT_NAME}
+            ports:
+            - containerPort: 8080
+              hostPort: 8080
+            securityContext:
+              runAsNonRoot: true   
+    """.stripIndent().trim()
 }
 
 return this
