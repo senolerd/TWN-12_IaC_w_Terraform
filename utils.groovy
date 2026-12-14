@@ -39,8 +39,8 @@ def createContainerFile(jarFile) {
             WORKDIR /app
             COPY target/${jarFile} .
             CMD ["-jar", "${jarFile}"]    
-            
-        """.stripIndent().trim(),
+
+            """.stripIndent().trim(),
         encoding: 'UTF-8'
     )
     //     sh("""
@@ -148,7 +148,7 @@ void _generatePodResourceYaml(String user) {
                     securityContext:
                       runAsNonRoot: true  
 
-        """.stripIndent().trim(),
+            """.stripIndent().trim(),
         encoding: 'UTF-8'
 
     )
