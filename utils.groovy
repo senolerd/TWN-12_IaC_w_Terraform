@@ -34,7 +34,7 @@ def createContainerFile(jarFile) {
 
     writeFile(
         file: 'Containerfile',
-        text: text: """
+        text: """
             FROM ${env.BASE_IMAGE}
             WORKDIR /app
             COPY target/${jarFile} .
