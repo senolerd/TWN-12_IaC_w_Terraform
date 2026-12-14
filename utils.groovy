@@ -119,11 +119,11 @@ void deployApplication() {
             sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
             echo "New image (${IMG_REPO_ADDR}) pull is OK"
 
-            sh '''
-                ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls > /dev/null 2>&1 || true
+            sh """
+                ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls > /dev/null 2>&1|| true
                 scp app-pod-${APP_VERSION}-${GIT_COMMIT.take(7)}-bid_${BUILD_ID}.yaml ubuntu@${EC2_SERVER_IP}:pod_yamls/
-                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${APP_VERSION}-${GIT_COMMIT.take(7)}-bid_${BUILD_ID}.yaml
-            '''
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/app-pod-${APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${BUILD_ID}.yaml
+            """
         }
     }
 }
