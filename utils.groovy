@@ -134,13 +134,6 @@ void iacDeploy() {
 
 
 
-
-
-
-
-
-
-
 void testApplication() {
     _generateTestPodResourceYaml()
     echo 'Testing new image deployment'
@@ -190,21 +183,19 @@ void testApplication() {
                     
                     if [ "${ret:-0}" -ne 200 ]; then 
                         echo "[testApplication]: Test failed: Test image is not answering to test port localhost:8081, pipeline is getting stopped"
-                        exit 1
-                    else 
-                        echo "Removing test deployment"
-                        ssh ubuntu@${EC2_SERVER_IP} podman kube down --replace pod_yamls/${env.APP_POD_YAML}
+                        exit 1L}
                     fi
                     # set -x
                 '
             '''
+
+            sh """
+                echo "New image deployment is PASSED, test deployment will be removed now."
+                ssh ubuntu@${EC2_SERVER_IP} podman kube down /tmp/${TEST_APP_POD_YAML}
+            """
         }
     }
 }
-
-
-
-
 
 void deployApplication() {
     echo 'Deploying application'
