@@ -34,6 +34,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 │ build         mvn clean package                                     │
 │ image         generate Containerfile, podman build ─────────────────── push ──> Docker Hub
 │ provision     terraform init / validate / apply ────────────────────── state ──> S3 bucket
+│ test          test pod on :8081, wait for HTTP 200, remove it (SSH) │
 │ deploy        copy the pod YAML, podman kube play --replace (SSH)   │
 │ version bump  pom.xml -> next minor ────────────────────────────────── git push [skip ci] ──> GitHub
 └──────────┬───────────────────────────────────┬──────────────────────┘
@@ -72,7 +73,7 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 | 2 | `Java Maven code build` | `buildMvn()` | `mvn clean package`, which produces the executable Spring Boot JAR |
 | 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, builds the image, pushes it to Docker Hub, removes the local copy and generates the pod YAML for this image |
 | 4 | `AWS Deploy VPC Infra and EC2 Instance` | `iacDeploy()` | Makes sure the state bucket exists, runs `terraform init`, `validate` and `apply`, then reads the server's IP from the Terraform output |
-| 5 | `Deploying Application` | `deployApplication()` | Waits for the server, copies the pod YAML to it and replaces the running pod with the new version |
+| 5 | `Deploying Application` | `testApplication()`, `deployApplication()` | Waits for the server, pulls the new image and tests it in a second pod on port 8081. Only if it answers, copies the pod YAML and replaces the running pod |
 | 6 | `Version Bump` | `versionBump()` | Sets the next minor version in `pom.xml`, commits it and pushes it to the branch the build came from |
 
 **Traceable image tags.** Images are tagged `<app version>-<short commit>-bid_<build ID>`, for example `1.6.0-b5c835e-bid_42`. A running container can be traced back to its source commit and to the Jenkins build that made it.
@@ -97,7 +98,7 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 
 **Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/EC2/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
 
-**The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. In `us-east-1`, creating a bucket you already own succeeds, so this is safe to repeat on every build. Other regions return an error instead (see [Known limitations](#known-limitations--next-steps)).
+**The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. Bucket names are unique across all of AWS, so the region is part of the name (`terraform-states-<region>-<suffix>`), and each region gets its own bucket. The state key is named after the project (`java-maven-app.tfstate`). In `us-east-1`, creating a bucket you already own succeeds, so this is safe to repeat on every build. Other regions return an error instead (see [Known limitations](#known-limitations--next-steps)).
 
 **SSH opens itself only for Jenkins.** The `http` data source asks `icanhazip.com` for the public IP of the machine running Terraform, and the security group allows port 22 only from that address (`/32`). If the Jenkins host gets a new IP, the next build updates the rule before the deploy stage needs SSH. The rule always follows whoever ran `apply` last, so applying from a laptop moves SSH access to the laptop until the next build.
 
@@ -107,15 +108,22 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 
 ## Deployment over SSH
 
-The deploy stage loads the EC2 private key with `sshagent`, so the key is never written to the workspace. Then it:
+The deploy stage loads the EC2 private key with `sshagent`, so the key is never written to the workspace. It runs in two steps.
+
+**Test (`testApplication()`):**
 
 1. waits until the server is ready,
-2. logs Podman on the server in to Docker Hub,
-3. pulls the new image on the server,
-4. copies the pod YAML of this build to `~/pod_yamls/` on the server,
-5. applies it with `podman kube play --replace`, which removes the running pod and starts the new one on port 8080.
+2. logs Podman on the server in to Docker Hub and pulls the new image,
+3. starts the new image in a separate test pod (`test-java-maven-app-test-pod`) that publishes port 8081, next to the live pod on 8080,
+4. requests `http://localhost:8081` on the server once a second, for up to 10 seconds. If it never gets HTTP 200, the build stops,
+5. removes the test pod with `podman kube down`.
 
-**The pull is a safety check.** `kube play` could pull the image itself, but `--replace` removes the old pod first. The app would be offline during the download, and a failed pull would leave nothing running. With a separate pull before it, a missing image or a registry problem stops the pipeline while the old version is still serving, and the switch uses an image that is already on the server.
+**Deploy (`deployApplication()`):**
+
+1. copies the pod YAML of this build to `~/pod_yamls/` on the server,
+2. applies it with `podman kube play --replace`, which removes the running pod and starts the new one on port 8080.
+
+**Nothing is replaced until the new version has proven itself.** `--replace` removes the old pod first, so everything that can fail is done before it: the pull, and a real start of the new image on another port. A missing image, a registry problem, or an app that doesn't start or doesn't answer stops the pipeline while the old version is still serving. The switch then uses an image that is already on the server. The check runs on the server itself, so port 8081 doesn't have to be opened in the security group.
 
 **A pod YAML instead of `podman run`.** The deployment is described in a file, and the server is told to match it. The first version of this stage removed the old container and typed out a new `podman run` command over SSH, so the port, the name and the image existed only as command-line flags. Now they are in a Kubernetes `Pod` manifest that Podman understands natively, so the server needs no extra tool. Docker Compose follows the same idea, but on a Podman server it would need a separate Compose tool installed.
 
@@ -163,7 +171,7 @@ cd terraform/EC2
 
 terraform init \
   -backend-config="bucket=<S3_BACKEND_BUCKET>" \
-  -backend-config="key=terraform.tfstate" \
+  -backend-config="key=java-maven-app.tfstate" \
   -backend-config="region=us-east-1"
 
 terraform destroy \
@@ -191,7 +199,8 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 
 - **Short downtime on every deployment:** the old pod is removed before the new one starts, because both need port 8080. Avoiding it would take a second port and a reverse proxy in front.
 - **Rollback is manual:** an older manifest can be applied by hand, but the pipeline doesn't go back by itself when a new version fails.
-- **No health check:** the deploy stage succeeds once the pod has started. An app that crashes right after that would be restarted over and over by Podman, while the build still passes and bumps the version. Requesting `http://<server>:8080` before the bump would close this gap.
+- **The test is shallow:** it only waits for HTTP 200 on `/`, for at most 10 seconds. A slower start counts as a failure, and nothing checks the live pod after the switch.
+- **A failed test leaves the test pod running:** it is only removed after a pass. The next build's test pod replaces it.
 - **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
 - **No protection against parallel builds:** the job doesn't use `disableConcurrentBuilds()`, and state locking is off (`use_lockfile` is not set on the S3 backend). Two builds at once could write to the same state.
 - **No automated tests:** the Maven build would run them, but the demo app has none.
@@ -199,7 +208,7 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 
 **Infrastructure**
 
-- **State bucket creation depends on `us-east-1`:** in other regions, `aws s3 mb` fails from the second build on. The bucket also has no versioning, so a damaged state file can't be rolled back.
+- **Only `us-east-1` works without changes:** in other regions, `aws s3 mb` fails from the second build on, and the availability zones in `terraform.tfvars` are fixed to `us-east-1a`. The bucket also has no versioning, so a damaged state file can't be rolled back.
 - **The app doesn't survive a reboot:** Podman restarts the container when it crashes, but no systemd unit starts the pod at boot. A Quadlet `.kube` unit would fix this.
 - **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
 - **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.

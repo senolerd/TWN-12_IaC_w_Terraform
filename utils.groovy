@@ -100,7 +100,7 @@ void createContainerFile(jarFile) {
 void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
-        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION}'
+        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} || true'
         dir("terraform/EC2"){
             sh("""
                 echo "Terraform init"
@@ -160,7 +160,7 @@ void testApplication() {
                     # set +x                     
                     t1=$(date +%s)
                     patience=10
-                    printf '[testApplication]: Waiting for test container'
+                    printf "[testApplication]: Waiting for test container"
                     until [ "$((t1 + patience))" -lt "$(date +%s)" ]; do
                         ret=$(curl -s -o /dev/null -m 1 -w "%{http_code}\\n" http://localhost:8081) || true
                         sleep 1
