@@ -72,7 +72,7 @@ pipeline {
         stage('Deploying Application') {
             steps{
                 script {
-                    testApplication()
+                    utils.testApplication()
                     utils.deployApplication()
                 }
             }

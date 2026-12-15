@@ -59,7 +59,7 @@ void _generatePodResourceYaml() {
 }
 
 void _generateTestPodResourceYaml() {
-    env.APP_POD_YAML = "test-app-pod${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
+    env.TEST_APP_POD_YAML = "test-app-pod${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
     writeFile(
         file: env.APP_POD_YAML,
         text: """
@@ -141,6 +141,7 @@ void iacDeploy() {
 
 
 void testApplication() {
+    _generateTestPodResourceYaml()
     echo 'Testing new image deployment'
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
@@ -163,8 +164,8 @@ void testApplication() {
             echo "[testApplication]: New image (${IMG_REPO_ADDR}) pull is OK"
 
             sh """
-                scp test-${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
-                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/test-${env.APP_POD_YAML}
+                scp ${TEST_APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/${TEST_APP_POD_YAML}}
             """
 
             sh """
