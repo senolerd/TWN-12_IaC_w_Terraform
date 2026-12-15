@@ -31,7 +31,7 @@ pipeline {
         EC2_PRIVATE_KEY_ID = 'ubuntu-devops-priv-twn12' // 'SSH Username with private key' kind of cred at Jenkins side
 
         // Terraform state S3 backend
-        S3_BACKEND_BUCKET = "terraform-states-on-${REGION}-916371b2c66c" // Will be taken care of by pipeline
+        S3_BACKEND_BUCKET = "terraform-states-${REGION}-916371b2c66c" // Will be taken care of by pipeline
         S3_BACKEND_KEY = "${PROJECT_NAME}.tfstate"
     }
     stages {
