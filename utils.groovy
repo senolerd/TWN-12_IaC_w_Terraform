@@ -166,7 +166,7 @@ void testApplication() {
 
             sh """
                 scp ${TEST_APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
-                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/${TEST_APP_POD_YAML}}
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/${TEST_APP_POD_YAML}
             """
 
             sh """
