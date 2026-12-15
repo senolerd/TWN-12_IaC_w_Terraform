@@ -171,7 +171,9 @@ void testApplication() {
 
 
             sh '''
-                ssh ubuntu@${EC2_SERVER_IP} '                           
+                
+                ssh ubuntu@${EC2_SERVER_IP} '
+                    # set +x                     
                     t1=$(date +%s)
                     patience=10
                     printf '[testApplication]: Waiting for test container'
@@ -190,38 +192,15 @@ void testApplication() {
                         echo "[testApplication]: Test failed: Test image is not answering to test port localhost:8081, pipeline is getting stopped"
                         exit 1
                     else 
-                        echo "OKOKOK"
+                        echo "Removing test deployment"
+                        ssh ubuntu@${EC2_SERVER_IP} podman kube down --replace pod_yamls/${env.APP_POD_YAML}
                     fi
-                    '
+                    # set -x
+                '
             '''
-
-
-
-
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
