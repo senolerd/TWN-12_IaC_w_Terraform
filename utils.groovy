@@ -104,13 +104,17 @@ void iacDeploy() {
         sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION}'
         dir("terraform/EC2"){
             sh("""
+                echo "Terraform init"
                 terraform init \
                   -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
                   -backend-config="key=${env.S3_BACKEND_KEY}" \
                   -backend-config="region=${env.REGION}"
 
+                echo "Terraform validate"
                 terraform validate
-                
+
+                echo "Terraform apply"
+  
                 terraform apply -auto-approve \
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
