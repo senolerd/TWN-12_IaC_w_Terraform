@@ -59,9 +59,10 @@ void _generatePodResourceYaml() {
 }
 
 void _generateTestPodResourceYaml() {
-    env.TEST_APP_POD_YAML = "test-app-pod${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
+    echo "[_generateTestPodResourceYaml]: Generate test deployment pod yaml"
+    env.TEST_APP_POD_YAML = "test-app-pod-${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
     writeFile(
-        file: env.APP_POD_YAML,
+        file: env.TEST_APP_POD_YAML,
         text: """
             apiVersion: v1
             kind: Pod
