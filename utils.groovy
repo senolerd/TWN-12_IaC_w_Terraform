@@ -58,6 +58,31 @@ void _generatePodResourceYaml() {
     )
 }
 
+void _generateTestPodResourceYaml() {
+    env.APP_POD_YAML = "test-app-pod${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}.yaml"
+    writeFile(
+        file: env.APP_POD_YAML,
+        text: """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: test-${env.PROJECT_NAME}-test-pod
+              labels:
+                app: test-${env.PROJECT_NAME}-test-pod
+            spec:
+              containers:
+                - image: ${env.IMG_REPO_ADDR}
+                  name: test-${env.PROJECT_NAME}
+                  ports:
+                  - containerPort: 8080
+                    hostPort: 8081
+            """.stripIndent().trim() + "\n",
+        encoding: 'UTF-8'
+    )
+}
+
+
+
 void createContainerFile(jarFile) {
     echo "[createContainerFile]: Creating Containerfile"
 
@@ -98,27 +123,116 @@ void iacDeploy() {
     }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+void testApplication() {
+    echo 'Testing new image deployment'
+    
+    sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
+        withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
+
+            echo '[testApplication]: SSH connection test to server'
+            sh '''
+                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
+                    echo "[testApplication]: Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
+                    sleep 2
+                done 
+            '''
+            echo "[testApplication]: Server SSH connection OK. Podman installed."
+            echo '[testApplication]: Trying to login docker.io'
+            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            
+            // Fuse and prepare deployment change of new image existence. 
+            // Instant switch to new deployment for success pull. If image is not reachable just break the pipeline
+            sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
+            echo "[testApplication]: New image (${IMG_REPO_ADDR}) pull is OK"
+
+            sh """
+                scp test-${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
+                ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/test-${env.APP_POD_YAML}
+            """
+
+            sh """
+                t1=$(date +%s)
+                patience=10
+                printf  '[testApplication]: Waiting for test container'
+                until [ "$((t1 + patience))" -lt "$(date +%s)" ]; do
+                    ret=$(curl -s -o /dev/null -m 1 -w "%{http_code}\n" http://localhost:8081/)
+                    sleep 1
+                    if [ "$ret" -eq 200 ]; then 
+                        echo "connected"
+                        break
+                    else
+                        printf '.'
+                    fi
+                done
+                
+                if [ "$ret" -ne 200 ]; then 
+                    echo "[testApplication]: Test failed: Test image is not answering to test port localhost:8081, pipeline is getting stopped"
+                    exit 1
+                fi
+            """
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 void deployApplication() {
     echo 'Deploying application'
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
 
-            echo '[deployApplication]: SSH connection test to server'
-            sh '''
-                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
-                    echo "Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
-                    sleep 2
-                done 
-            '''
-            echo "Server SSH connection OK. Podman installed."
-            echo '[deployApplication]: Trying to login docker.io'
-            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            // echo '[deployApplication]: SSH connection test to server'
+            // sh '''
+            //     until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
+            //         echo "Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
+            //         sleep 2
+            //     done 
+            // '''
+            // echo "Server SSH connection OK. Podman installed."
+            // echo '[deployApplication]: Trying to login docker.io'
+            // sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
             
             // Fuse and prepare deployment change of new image existence. 
             // Instant switch to new deployment for success pull. If image is not reachable just break the pipeline
-            sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
-            echo "New image (${IMG_REPO_ADDR}) pull is OK"
+            // sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
+            // echo "New image (${IMG_REPO_ADDR}) pull is OK"
 
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls > /dev/null 2>&1|| true
@@ -148,5 +262,10 @@ void versionBump() {
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
+
+
+
+
+
 
 return this
