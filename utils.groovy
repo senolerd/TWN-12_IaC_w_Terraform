@@ -174,7 +174,7 @@ void testApplication() {
                 patience=10
                 printf  '[testApplication]: Waiting for test container'
                 until [ "$((t1 + patience))" -lt "$(date +%s)" ]; do
-                    ret=$(curl -s -o /dev/null -m 1 -w "%{http_code}\n" http://localhost:8081)
+                    ret=$(curl -s -o /dev/null -m 1 -w "%{http_code}\\n" http://localhost:8081)
                     sleep 1
                     if [ "$ret" -eq 200 ]; then 
                         echo "connected"
