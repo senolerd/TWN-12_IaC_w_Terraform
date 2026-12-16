@@ -97,10 +97,26 @@ void createContainerFile(jarFile) {
     )
 }
 
+void bucket_check() {
+    echo "[bucket_check]: Checking S3 bucket"
+    // withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
+        def s3Return = sh(script: "aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} 2>&1 || true", returnStdout: true ).trim()
+        echo "==> ${s3Return.contains('BucketAlreadyOwnedByYou')}"
+
+        if ( s3Return.contains('BucketAlreadyOwnedByYou') || s3Return.contains(S3_BACKEND_BUCKET) ){
+            echo "[bucket_check]: Bucket (${S3_BACKEND_BUCKET}) is exist, it's ok "
+        } else {
+            echo "[bucket_check]: S3 connection or permission error"
+            throw new Exception(s3Return)
+        }
+    // }
+}
+
 void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
-        sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} || true'
+        // sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} || true'
+        bucket_check()
         dir("terraform/EC2"){
             sh("""
                 echo "Terraform init"
@@ -174,7 +190,7 @@ void testApplication() {
                     
                     if [ "${ret:-0}" -ne 200 ]; then 
                         echo "[testApplication]: Test failed: Test image is not answering to test port localhost:8081, pipeline is getting stopped"
-                        exit 1L}
+                        exit 1
                     fi
                     # set -x
                 '
@@ -221,10 +237,5 @@ void versionBump() {
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
-
-
-
-
-
 
 return this

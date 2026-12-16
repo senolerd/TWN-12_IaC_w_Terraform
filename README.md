@@ -98,7 +98,7 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 
 **Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/EC2/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
 
-**The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. Bucket names are unique across all of AWS, so the region is part of the name (`terraform-states-<region>-<suffix>`), and each region gets its own bucket. The state key is named after the project (`java-maven-app.tfstate`). In `us-east-1`, creating a bucket you already own succeeds, so this is safe to repeat on every build. Other regions return an error instead (see [Known limitations](#known-limitations--next-steps)).
+**The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. Bucket names are unique across all of AWS, so the region is part of the name (`terraform-states-<region>-<suffix>`), and each region gets its own bucket. The state key is named after the project (`java-maven-app.tfstate`). Creating a bucket that already exists returns an error in most regions, so the command ends with `|| true` and the build goes on when the bucket is already there.
 
 **SSH opens itself only for Jenkins.** The `http` data source asks `icanhazip.com` for the public IP of the machine running Terraform, and the security group allows port 22 only from that address (`/32`). If the Jenkins host gets a new IP, the next build updates the rule before the deploy stage needs SSH. The rule always follows whoever ran `apply` last, so applying from a laptop moves SSH access to the laptop until the next build.
 
@@ -154,7 +154,7 @@ podman kube play --replace pod_yamls/app-pod-<version>-<commit>-bid_<build ID>.y
    | `ubuntu-devops-priv-twn12` | SSH username with private key: the private half of `devops-key` | SSH to the server |
    | `devops-key-private` | SSH username with private key: a key with write access to the GitHub repo | Push the version bump |
 
-2. **Edit the `environment` block of the `Jenkinsfile`.** `S3_BACKEND_BUCKET` must be changed, because bucket names are globally unique. Check the credential IDs, `EC2_KEY_PAIR_NAME`, `INSTANCE_TYPE`, `AWS_AMI_TERM` and the commit identity too. If you change `REGION`, also change the availability zones in [`terraform.tfvars`](terraform/EC2/terraform.tfvars) and create the state bucket yourself.
+2. **Edit the `environment` block of the `Jenkinsfile`.** `S3_BACKEND_BUCKET` must be changed, because bucket names are globally unique. Check the credential IDs, `EC2_KEY_PAIR_NAME`, `INSTANCE_TYPE`, `AWS_AMI_TERM` and the commit identity too. If you change `REGION`, also change the availability zones in [`terraform.tfvars`](terraform/EC2/terraform.tfvars) and import or create the key pair in that region. The pipeline creates the state bucket for the new region itself.
 
 3. **Create a Pipeline job** with *Pipeline script from SCM*, using the repo's **SSH** URL (the version bump pushes with an SSH key). If the job is triggered by *Poll SCM*, add the *Polling ignores commits with certain messages* behaviour with `(?s).*\[skip ci\].*`.
 
@@ -208,7 +208,8 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 
 **Infrastructure**
 
-- **Only `us-east-1` works without changes:** in other regions, `aws s3 mb` fails from the second build on, and the availability zones in `terraform.tfvars` are fixed to `us-east-1a`. The bucket also has no versioning, so a damaged state file can't be rolled back.
+- **Changing `REGION` alone isn't enough:** the availability zones in `terraform.tfvars` are fixed to `us-east-1a`, and EC2 key pairs belong to one region, so `devops-key` has to exist in the new region too.
+- **`aws s3 mb ... || true` ignores every error,** not only "the bucket already exists". If the bucket name is taken by another AWS account, or the permissions are missing, the build only fails later at `terraform init`, with a less obvious message. The bucket also has no versioning, so a damaged state file can't be rolled back.
 - **The app doesn't survive a reboot:** Podman restarts the container when it crashes, but no systemd unit starts the pod at boot. A Quadlet `.kube` unit would fix this.
 - **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
 - **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
