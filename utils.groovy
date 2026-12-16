@@ -99,23 +99,19 @@ void createContainerFile(jarFile) {
 
 void bucket_check() {
     echo "[bucket_check]: Checking S3 bucket"
-    // withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         def s3Return = sh(script: "aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} 2>&1 || true", returnStdout: true ).trim()
-        echo "==> ${s3Return.contains('BucketAlreadyOwnedByYou')}"
 
-        if ( s3Return.contains('BucketAlreadyOwnedByYou') || s3Return.contains(S3_BACKEND_BUCKET) ){
+        if ( s3Return.contains('BucketAlreadyOwnedByYou') || s3Return.contains("make_bucket: ${S3_BACKEND_BUCKET}") ){
             echo "[bucket_check]: Bucket (${S3_BACKEND_BUCKET}) is exist, it's ok "
         } else {
             echo "[bucket_check]: S3 connection or permission error"
-            throw new Exception(s3Return)
+            error(s3Return)
         }
-    // }
 }
 
 void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
-        // sh 'aws s3 mb s3://${S3_BACKEND_BUCKET} --region ${REGION} || true'
         bucket_check()
         dir("terraform/EC2"){
             sh("""
@@ -141,6 +137,15 @@ void iacDeploy() {
         }
     }
 }
+
+def _removeTestContainer(){
+    echo "[_removeTestContainer]: Test deployment will be removed now."
+    sh """ ssh ubuntu@${EC2_SERVER_IP}
+        ${CTR_ENG} pod stop $(podman pod ps -q  --filter name=test*)'
+        ${CTR_ENG} rm $(podman pod ps -q  --filter name=test*)'
+    """
+}
+
 
 void testApplication() {
     _generateTestPodResourceYaml()
@@ -171,6 +176,7 @@ void testApplication() {
             """
 
 
+
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} '
                     # set +x                     
@@ -196,10 +202,8 @@ void testApplication() {
                 '
             '''
 
-            sh """
-                echo "New image deployment is PASSED, test deployment will be removed now."
-                ssh ubuntu@${EC2_SERVER_IP} podman kube down /tmp/${TEST_APP_POD_YAML}
-            """
+            echo "New image deployment is PASSED"
+            _removeTestContainer()
         }
     }
 }
