@@ -43,7 +43,7 @@ The demo app is not the point. What this repo shows is the provisioning step ins
 ┌───────────────────────── VPC 10.10.0.0/16 ──────────────────────────┐
 │ public subnet 10.10.1.0/24  ── route table ──> internet gateway     │
 │   EC2 (Ubuntu 24.04), rootless Podman                               │
-│     java-maven-app-pod :8080   (image from Docker Hub)              │
+│     pod java-maven-app :8080   (image from Docker Hub)              │
 │                                                                     │
 │ private subnet 10.10.2.0/24  (reserved, nothing runs in it yet)     │
 └─────────────────────────────────────────────────────────────────────┘
@@ -113,10 +113,12 @@ The deploy stage loads the EC2 private key with `sshagent`, so the key is never 
 **Test (`testApplication()`):**
 
 1. waits until the server is ready,
-2. logs Podman on the server in to Docker Hub and pulls the new image,
-3. starts the new image in a separate test pod (`test-java-maven-app-test-pod`) that publishes port 8081, next to the live pod on 8080,
+2. logs Podman on the server in to Docker Hub, removes any test pod left from an earlier failed build, and pulls the new image,
+3. starts the new image in a separate test pod (`test-java-maven-app`) that publishes port 8081, next to the live pod on 8080,
 4. requests `http://localhost:8081` on the server once a second, for up to 10 seconds. If it never gets HTTP 200, the build stops,
-5. removes the test pod with `podman kube down`.
+5. after a pass, removes the test pod.
+
+**A failed test pod is kept for investigation.** When the test fails, the pipeline stops and leaves the test pod running, so its logs (`podman logs`) and state can be checked on the server. The next build removes it before it starts a new one.
 
 **Deploy (`deployApplication()`):**
 
@@ -200,7 +202,6 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 - **Short downtime on every deployment:** the old pod is removed before the new one starts, because both need port 8080. Avoiding it would take a second port and a reverse proxy in front.
 - **Rollback is manual:** an older manifest can be applied by hand, but the pipeline doesn't go back by itself when a new version fails.
 - **The test is shallow:** it only waits for HTTP 200 on `/`, for at most 10 seconds. A slower start counts as a failure, and nothing checks the live pod after the switch.
-- **A failed test leaves the test pod running:** it is only removed after a pass. The next build's test pod replaces it.
 - **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
 - **No protection against parallel builds:** the job doesn't use `disableConcurrentBuilds()`, and state locking is off (`use_lockfile` is not set on the S3 backend). Two builds at once could write to the same state.
 - **No automated tests:** the Maven build would run them, but the demo app has none.

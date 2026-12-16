@@ -1,3 +1,9 @@
+void __init__() {
+    env.APP_VERSION = sh(script:"mvn help:evaluate -Dexpression=project.version -q -DforceStdout", returnStdout: true).trim() - "-SNAPSHOT"
+    env.IMAGE_NAME = "${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}"
+    env.TEST_POD_NAME = "test-${env.PROJECT_NAME}"
+}
+
 void buildMvn() {
     echo '[buildMvn]: Building'
     sh "mvn clean package"
@@ -43,9 +49,9 @@ void _generatePodResourceYaml() {
             apiVersion: v1
             kind: Pod
             metadata:
-              name: ${env.PROJECT_NAME}-pod
+              name: ${env.PROJECT_NAME}
               labels:
-                app: ${env.PROJECT_NAME}-pod
+                app: ${env.PROJECT_NAME}
             spec:
               containers:
                 - image: ${env.IMG_REPO_ADDR}
@@ -67,13 +73,13 @@ void _generateTestPodResourceYaml() {
             apiVersion: v1
             kind: Pod
             metadata:
-              name: test-${env.PROJECT_NAME}-test-pod
+              name: ${env.TEST_POD_NAME}
               labels:
-                app: test-${env.PROJECT_NAME}-test-pod
+                app: ${env.TEST_POD_NAME}
             spec:
               containers:
                 - image: ${env.IMG_REPO_ADDR}
-                  name: test-${env.PROJECT_NAME}
+                  name: ${env.TEST_POD_NAME}
                   ports:
                   - containerPort: 8080
                     hostPort: 8081
@@ -140,15 +146,8 @@ void iacDeploy() {
 
 def _removeTestContainer(){
     echo "[_removeTestContainer]: Test deployment will be removed now."
-    sh """ ssh ubuntu@${EC2_SERVER_IP} '
-        if [ "\$(${CTR_ENG} pod ps -q --filter name=test*)" -gt 0 ]; then
-            ${CTR_ENG} pod stop \$(${CTR_ENG} pod ps -q  --filter name=test*)
-            ${CTR_ENG} pod rm \$(${CTR_ENG} pod ps -q  --filter name=test*) 
-        fi
-        '
-    """
+    sh "ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pod rm -fi ${env.TEST_POD_NAME}"
 }
-
 
 void testApplication() {
     _generateTestPodResourceYaml()
