@@ -141,8 +141,8 @@ void iacDeploy() {
 def _removeTestContainer(){
     echo "[_removeTestContainer]: Test deployment will be removed now."
     sh """ ssh ubuntu@${EC2_SERVER_IP} '
-        ${env.CTR_ENG} pod stop \$(podman pod ps -q  --filter name=test*)
-        ${env.CTR_ENG} rm \$(podman pod ps -q  --filter name=test*)
+        ${CTR_ENG} pod stop \$(${CTR_ENG} pod ps -q  --filter name=test*)
+        ${CTR_ENG} pod rm \$(${CTR_ENG} pod ps -q  --filter name=test*)
         '
     """
 }
