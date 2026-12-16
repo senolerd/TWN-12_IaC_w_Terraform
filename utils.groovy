@@ -184,7 +184,7 @@ void testApplication() {
                     t1=\$(date +%s)
                     patience=10
                     printf "[testApplication]: Waiting for test container"
-                    until [ "\$((t1 + patience))" -lt "$(date +%s)" ]; do
+                    until [ "\$((t1 + patience))" -lt "\$(date +%s)" ]; do
                         ret=\$(curl -s -o /dev/null -m 1 -w "%{http_code}\\n" http://localhost:8081) || true
                         sleep 1
                         if [ "\${ret:-0}" -eq 200 ]; then 
@@ -195,7 +195,7 @@ void testApplication() {
                         fi
                     done
                     
-                    if [ "${ret:-0}" -ne 200 ]; then 
+                    if [ "\${ret:-0}" -ne 200 ]; then 
                         echo "[testApplication]: Test failed: Test image is not answering to test port localhost:8081, pipeline is getting stopped"
                         exit 1
                     fi
