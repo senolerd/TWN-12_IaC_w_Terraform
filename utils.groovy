@@ -179,7 +179,7 @@ void testApplication() {
 
 
             sh """
-                ssh ubuntu@${EC2_SERVER_IP} '
+                ssh ubuntu@\${EC2_SERVER_IP} '
                     # set +x                     
                     t1=\$(date +%s)
                     patience=10
