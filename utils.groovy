@@ -15,11 +15,7 @@ String getCurrentVersion() {
 }
 
 void buildAndPushOCIImage() {
-    echo "[buildMvn]: Engine version check"
-    sh "$CTR_ENG -v" 
-
     markVersionOnIndexHtml()
-
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
@@ -31,7 +27,7 @@ void buildAndPushOCIImage() {
         sh '${CTR_ENG} build -t ${IMG_REPO_ADDR} .'
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
-        sh '${CTR_ENG} login $OCI_REG_ADDR -u ${USER} -p ${PASS}'
+        sh '${CTR_ENG} login ${OCI_REG_ADDR} -u ${USER} -p ${PASS}'
 
         echo "[buildAndPushOCIImage]: pushing image "
         sh '${CTR_ENG} push ${IMG_REPO_ADDR}'
@@ -236,7 +232,7 @@ void deployApplication() {
 }
 
 void versionBump() {
-    
+
     sh """
         # Update version
         mvn build-helper:parse-version versions:set \\
@@ -245,9 +241,9 @@ void versionBump() {
 
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
-        git add pom.xml src/resources/static/index.html
+        git add pom.xml
         git tag -a v${APP_VERSION} -m "Release version ${APP_VERSION}"
-        git commit -m "Version ${APP_VERSION} ${GIT_SKIP_SIGN}"
+        git commit -m "Version bump ${GIT_SKIP_SIGN}"
     """
 
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
