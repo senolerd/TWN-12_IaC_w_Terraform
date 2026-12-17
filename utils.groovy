@@ -1,5 +1,5 @@
 void __init__() {
-    env.APP_VERSION = sh(script:"mvn help:evaluate -Dexpression=project.version -q -DforceStdout", returnStdout: true).trim() - "-SNAPSHOT"
+    env.APP_VERSION = getCurrentVersion() 
     env.IMAGE_NAME = "${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}"
     env.TEST_POD_NAME = "test-${env.PROJECT_NAME}"
 }
@@ -7,6 +7,10 @@ void __init__() {
 void buildMvn() {
     echo '[buildMvn]: Building'
     sh "mvn clean package"
+}
+
+String getCurrentVersion() {
+    return sh(script:"mvn help:evaluate -Dexpression=project.version -q -DforceStdout", returnStdout: true).trim() - "-SNAPSHOT"
 }
 
 void buildAndPushOCIImage() {
@@ -230,22 +234,36 @@ void deployApplication() {
 
 void versionBump() {
 
-    sh '''
+    sh """
+        # Update version
         mvn build-helper:parse-version versions:set \
             -DnewVersion='${parsedVersion.majorVersion}.${parsedVersion.nextMinorVersion}.0' \
             -q versions:commit
 
+        CURR_VER=${getCurrentVersion()}
+        ${markVersionOnIndexHtml()}
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
-        git add pom.xml
-        git commit -m "Version bump ${GIT_SKIP_SIGN}"
-    '''
+        git add pom.xml src/resources/static/index.html
+        git tag -a v${CURR_VER} -m "Release version 1.0.0"
+        git commit -m "Version ${APP_VERSION} => ${CURR_VER} ${GIT_SKIP_SIGN}"
+
+    """
 
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
+        sh "git push origin v${CURR_VER}"
+        
    }
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
+
+void markVersionOnIndexHtml() [
+    String index_path = 'src/resources/static/index.html'
+    String index_html_content = readFile(index_path)
+    index_html_content =  content.replace('version', "Version ${APP_VERSION} => ${CURR_VER} / ${env.IMAGE_NAME}" )
+    writeFile(file: index_path, content: index_html_content)
+]   
 
 return this
