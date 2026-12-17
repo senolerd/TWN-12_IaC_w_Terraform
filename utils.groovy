@@ -217,53 +217,50 @@ void testApplication() {
 }
 
 
-def _qubeletKube() {
+def _quadletKube() {
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
-
         echo 'Make sure systemd directory exist'
         sh 'ssh ubuntu@${EC2_SERVER_IP} mkdir -p .config/containers/systemd'
 
         echo "Make sure java-maven.kube file exist"
-        sh '''
-            ssh ubuntu@${EC2_SERVER_IP} 'cat << EOF > ~/.config/containers/systemd/java-maven.kube
-            [Unit]
-            Description=My Java Maven App Pod
-            After=network-online.target
+        String kube_file = 'java-maven.kube'
+        writeFile(
+            file: kube_file, 
+            text: '''\
+                [Unit]
+                Description=My Java Maven App Pod
+                After=network-online.target
 
-            [Kube]
-            Yaml=pod.yaml
+                [Kube]
+                Yaml=pod.yaml
 
-            [Install]
-            WantedBy=default.target
-            '
-        '''
+                [Install]
+                WantedBy=default.target
+            '''.stripIndent()
+        )
+
+        sh "scp ${kube_file} ubuntu@${EC2_SERVER_IP}:.config/containers/systemd/java-maven.kube"
+
         echo "Reload Daemon"
         sh 'ssh ubuntu@${EC2_SERVER_IP} systemctl --user daemon-reload'
-
-
     }
 }
 
 void deployApplication() {
     echo 'Deploying application'
-    _qubeletKube()
+    _quadletKube()
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
-        withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
-
-            sh """
-                ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
-                scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
-                ssh ubuntu@${EC2_SERVER_IP} 'ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
-                rm -f ${env.APP_POD_YAML} 
-            """
-            echo "Restart and Status of java-maven appllication"
-            sh '''
-                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
-                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
-            '''
-
-                // ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/${env.APP_POD_YAML}
-        }
+        sh """
+            ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
+            scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
+            ssh ubuntu@${EC2_SERVER_IP} 'ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
+            rm -f ${env.APP_POD_YAML} 
+        """
+        echo "Restart and Status of java-maven appllication"
+        sh '''
+            ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
+            ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
+        '''
     }
 }
 
