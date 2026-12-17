@@ -259,11 +259,11 @@ void versionBump() {
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
 
-void markVersionOnIndexHtml() [
+void markVersionOnIndexHtml() {
     String index_path = 'src/resources/static/index.html'
     String index_html_content = readFile(index_path)
     index_html_content =  content.replace('version', "Version ${APP_VERSION} => ${CURR_VER} / ${env.IMAGE_NAME}" )
     writeFile(file: index_path, content: index_html_content)
-]   
+}
 
 return this
