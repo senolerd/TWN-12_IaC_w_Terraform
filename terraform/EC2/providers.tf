@@ -12,7 +12,6 @@ terraform {
   }
   backend "s3" {
     # parameterize purpose settings are taken inline at utils.iacDeploy()
-    use_lockfile = true
   }
 }
 

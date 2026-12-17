@@ -125,6 +125,7 @@ void iacDeploy() {
                   -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
                   -backend-config="key=${env.S3_BACKEND_KEY}" \
                   -backend-config="region=${env.REGION}"
+                  -backend-config="use_lockfile = true"
 
                 echo "Terraform validate"
                 terraform validate
