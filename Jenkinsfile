@@ -29,7 +29,7 @@ pipeline {
         
         AWS_CRED_ID = 'aws-jenkins-access-key'
         REGION = 'us-east-1'
-        EC2_KEY_PAIR_NAME = 'devops-key' // AWS side 
+        EC2_KEY_PAIR_NAME = 'devops-key' // AWS key pair name on the REGION above 
         EC2_PRIVATE_KEY_ID = 'ubuntu-devops-priv-twn12' // 'SSH Username with private key' kind of cred at Jenkins side
 
         // Terraform state S3 backend
