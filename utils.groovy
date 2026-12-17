@@ -234,14 +234,17 @@ void deployApplication() {
 }
 
 void versionBump() {
+    
     sh """
         # Update version
         mvn build-helper:parse-version versions:set \\
             -DnewVersion='\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0' \\
             -q versions:commit
+    """
 
-        ${markVersionOnIndexHtml()}
+    markVersionOnIndexHtml()
 
+    sh """
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xml src/resources/static/index.html
@@ -252,13 +255,13 @@ void versionBump() {
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
         sh "git push origin v${APP_VERSION}"
-        
    }
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
 
 void markVersionOnIndexHtml() {
+    echo "Marking frontpage with version"
     String content = readFile(env.INDEX_PATH)
     content =  content.replace('version', "Version ${env.APP_VERSION} / ${env.IMAGE_NAME}" )
     writeFile(file: env.INDEX_PATH, text: content)
