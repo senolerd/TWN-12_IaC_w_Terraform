@@ -2,6 +2,7 @@ void __init__() {
     env.APP_VERSION = getCurrentVersion() 
     env.IMAGE_NAME = "${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}"
     env.TEST_POD_NAME = "test-${env.PROJECT_NAME}"
+    env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"
 }
 
 void buildMvn() {
@@ -233,25 +234,24 @@ void deployApplication() {
 }
 
 void versionBump() {
-
     sh """
         # Update version
-        mvn build-helper:parse-version versions:set \
-            -DnewVersion='\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0' \
+        mvn build-helper:parse-version versions:set \\
+            -DnewVersion='\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0' \\
             -q versions:commit
 
-        CURR_VER=${getCurrentVersion()}
         ${markVersionOnIndexHtml()}
+
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xml src/resources/static/index.html
-        git tag -a v${CURR_VER} -m "Release version 1.0.0"
-        git commit -m "Version ${APP_VERSION} => ${CURR_VER} ${GIT_SKIP_SIGN}"
+        git tag -a v${APP_VERSION} -m "Release version ${APP_VERSION}"
+        git commit -m "Version ${APP_VERSION} ${GIT_SKIP_SIGN}"
     """
 
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
-        sh "git push origin v${CURR_VER}"
+        sh "git push origin v${APP_VERSION}"
         
    }
 
@@ -259,10 +259,9 @@ void versionBump() {
 }
 
 void markVersionOnIndexHtml() {
-    String index_path = 'src/resources/static/index.html'
-    String index_html_content = readFile(index_path)
-    index_html_content =  content.replace('version', "Version ${APP_VERSION} => ${CURR_VER} / ${env.IMAGE_NAME}" )
-    writeFile(file: index_path, content: index_html_content)
+    String content = readFile(env.INDEX_PATH)
+    content =  content.replace('version', "Version ${env.APP_VERSION} / ${env.IMAGE_NAME}" )
+    writeFile(file: env.INDEX_PATH, text: content)
 }
 
 return this
