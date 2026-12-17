@@ -237,7 +237,7 @@ void versionBump() {
     sh """
         # Update version
         mvn build-helper:parse-version versions:set \
-            -DnewVersion='${parsedVersion.majorVersion}.${parsedVersion.nextMinorVersion}.0' \
+            -DnewVersion='\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0' \
             -q versions:commit
 
         CURR_VER=${getCurrentVersion()}
@@ -247,7 +247,6 @@ void versionBump() {
         git add pom.xml src/resources/static/index.html
         git tag -a v${CURR_VER} -m "Release version 1.0.0"
         git commit -m "Version ${APP_VERSION} => ${CURR_VER} ${GIT_SKIP_SIGN}"
-
     """
 
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
