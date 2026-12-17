@@ -22,7 +22,7 @@ resource "aws_subnet" "public_subnets" {
   region                  = var.region
   vpc_id                  = aws_vpc.project_vpc.id
   cidr_block              = var.subnets["public"].cidr
-  availability_zone       = var.subnets["public"].az
+  availability_zone       = "${var.region}a"
   map_public_ip_on_launch = true
 
   tags = {
@@ -36,7 +36,7 @@ resource "aws_subnet" "private_subnets" {
   region            = var.region
   vpc_id            = aws_vpc.project_vpc.id
   cidr_block        = var.subnets["private"].cidr
-  availability_zone = var.subnets["private"].az
+  availability_zone = "${var.region}a"
 
   tags = {
     "Name"         = "${var.project_name}-private"

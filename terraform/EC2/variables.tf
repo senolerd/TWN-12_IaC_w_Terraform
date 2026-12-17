@@ -10,6 +10,5 @@ variable "instance_type" {
 variable "subnets" {
   type = map(object({
     cidr = string
-    az   = string
   }))
 }
