@@ -177,6 +177,7 @@ void testApplication() {
 
             sh """
                 scp ${TEST_APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
+                rm -f ${TEST_APP_POD_YAML}
                 ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace /tmp/${TEST_APP_POD_YAML}
             """
 
@@ -220,6 +221,7 @@ void deployApplication() {
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} mkdir pod_yamls > /dev/null 2>&1|| true
                 scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
+                rm -f ${env.APP_POD_YAML} 
                 ssh ubuntu@${EC2_SERVER_IP} podman kube play --replace pod_yamls/${env.APP_POD_YAML}
             """
         }
