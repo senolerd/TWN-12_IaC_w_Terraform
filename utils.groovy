@@ -17,7 +17,9 @@ String getCurrentVersion() {
 void buildAndPushOCIImage() {
     echo "[buildMvn]: Engine version check"
     sh "$CTR_ENG -v" 
-    
+
+    markVersionOnIndexHtml()
+
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
@@ -240,11 +242,7 @@ void versionBump() {
         mvn build-helper:parse-version versions:set \\
             -DnewVersion='\${parsedVersion.majorVersion}.\${parsedVersion.nextMinorVersion}.0' \\
             -q versions:commit
-    """
 
-    markVersionOnIndexHtml()
-
-    sh """
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xml src/resources/static/index.html
