@@ -220,11 +220,11 @@ void testApplication() {
 def _qubeletKube() {
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
 
-        echo "Make sure systemd directory exist"
+        echo 'Make sure systemd directory exist'
         sh 'ssh ubuntu@${EC2_SERVER_IP} mkdir -p .config/containers/systemd'
 
         echo "Make sure java-maven.kube file exist"
-        sh '
+        sh '''
             ssh ubuntu@${EC2_SERVER_IP} cat << EOF > ~/.config/containers/systemd/java-maven.kube
             [Unit]
             Description=My Java Maven App Pod
@@ -236,7 +236,7 @@ def _qubeletKube() {
             [Install]
             WantedBy=default.target
             EOF
-        '
+        '''
         echo "Reload Daemon"
         sh 'ssh ubuntu@${EC2_SERVER_IP} systemctl --user daemon-reload'
 
