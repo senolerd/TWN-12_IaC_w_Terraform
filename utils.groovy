@@ -120,12 +120,13 @@ void iacDeploy() {
         bucket_check()
         dir("terraform/EC2"){
             sh("""
+                terraform -version
                 echo "Terraform init"
                 terraform init \
                   -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
                   -backend-config="key=${env.S3_BACKEND_KEY}" \
                   -backend-config="region=${env.REGION}" \
-                  -backend-config="use_lockfile = true"
+                  -backend-config="use_lockfile=true"
 
                 echo "Terraform validate"
                 terraform validate
