@@ -5,6 +5,9 @@ pipeline {
     tools {
         maven 'Maven'
     }
+    options {
+        disableConcurrentBuilds()
+    }
     environment{
         PROJECT_NAME = 'java-maven-app'
         

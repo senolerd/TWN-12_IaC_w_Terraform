@@ -20,7 +20,6 @@ void buildAndPushOCIImage() {
         
         env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
 
-
         echo "[buildAndPushOCIImage]: Building image"
         sh '${CTR_ENG} build -t ${IMG_REPO_ADDR} .'
 
