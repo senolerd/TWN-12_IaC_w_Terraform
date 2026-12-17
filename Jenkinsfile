@@ -18,7 +18,6 @@ pipeline {
         GIT_SKIP_SIGN = '[skip ci]'
 
         // Container Settings
-        CTR_ENG = 'podman' // Container engine
         BASE_IMAGE = 'cgr.dev/chainguard/jre:latest'
         OCI_REG_ADDR = 'docker.io'
         OCI_REG_CRED_ID = 'docker-twn-12-pat-rw' // Jenkins 'Username/Password' kind of credential' id for Docker RW mode PAT

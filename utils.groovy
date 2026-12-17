@@ -24,20 +24,20 @@ void buildAndPushOCIImage() {
         env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
 
         echo "[buildAndPushOCIImage]: Building image"
-        sh '${CTR_ENG} build -t ${IMG_REPO_ADDR} .'
+        sh 'podman build -t ${IMG_REPO_ADDR} .'
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
-        sh '${CTR_ENG} login ${OCI_REG_ADDR} -u ${USER} -p ${PASS}'
+        sh 'podman login ${OCI_REG_ADDR} -u ${USER} -p ${PASS}'
 
         echo "[buildAndPushOCIImage]: pushing image "
-        sh '${CTR_ENG} push ${IMG_REPO_ADDR}'
+        sh 'podman push ${IMG_REPO_ADDR}'
 
         // A CVE scan can be added here.
         // A pre-run and curl to port can be added here
 
         // Post-Build cleaning
-        sh '${CTR_ENG} image rm ${IMG_REPO_ADDR}'
-        sh '${CTR_ENG} image prune -f'
+        sh 'podman image rm ${IMG_REPO_ADDR}'
+        sh 'podman image prune -f'
 
         _generatePodResourceYaml()
     }
@@ -150,7 +150,7 @@ void iacDeploy() {
 
 def _removeTestContainer(){
     echo "[_removeTestContainer]: Test deployment will be removed now."
-    sh "ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} pod rm -fi ${env.TEST_POD_NAME}"
+    sh "ssh ubuntu@${EC2_SERVER_IP} podman pod rm -fi ${env.TEST_POD_NAME}"
 }
 
 void testApplication() {
@@ -169,7 +169,7 @@ void testApplication() {
             '''
             echo "[testApplication]: Server SSH connection OK. Podman installed."
             echo '[testApplication]: Trying to login docker.io'
-            sh 'ssh ubuntu@${EC2_SERVER_IP} ${CTR_ENG} login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            sh 'ssh ubuntu@${EC2_SERVER_IP} podman login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
             
             _removeTestContainer()
 
