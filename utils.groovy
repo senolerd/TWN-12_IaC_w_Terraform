@@ -7,6 +7,7 @@ void __init__() {
 
 void buildMvn() {
     echo '[buildMvn]: Building'
+    markVersionOnIndexHtml()
     sh "mvn clean package"
 }
 
@@ -15,7 +16,6 @@ String getCurrentVersion() {
 }
 
 void buildAndPushOCIImage() {
-    markVersionOnIndexHtml()
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
@@ -242,13 +242,11 @@ void versionBump() {
         git config --local user.name "${GIT_COMMITTER_USER}"
         git config --local user.email "${GIT_COMMITTER_EMAIL}"
         git add pom.xml
-        git tag -a v${APP_VERSION} -m "Release version ${APP_VERSION}"
         git commit -m "Version bump ${GIT_SKIP_SIGN}"
     """
 
     sshagent(credentials: [GIT_SSH_PRIV_KEY_ID]) {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
-        sh "git push origin v${APP_VERSION}"
    }
 
    echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
