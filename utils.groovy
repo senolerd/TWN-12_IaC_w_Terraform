@@ -225,7 +225,7 @@ def _qubeletKube() {
 
         echo "Make sure java-maven.kube file exist"
         sh '''
-            ssh ubuntu@${EC2_SERVER_IP} cat << EOF > ~/.config/containers/systemd/java-maven.kube
+            ssh ubuntu@${EC2_SERVER_IP} 'cat << EOF > ~/.config/containers/systemd/java-maven.kube
             [Unit]
             Description=My Java Maven App Pod
             After=network-online.target
@@ -235,7 +235,7 @@ def _qubeletKube() {
 
             [Install]
             WantedBy=default.target
-            EOF
+            '
         '''
         echo "Reload Daemon"
         sh 'ssh ubuntu@${EC2_SERVER_IP} systemctl --user daemon-reload'
@@ -253,7 +253,7 @@ void deployApplication() {
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} mkdir -p pod_yamls 
                 scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
-                ssh ubuntu@${EC2_SERVER_IP} ln -sf pod_yamls/${env.APP_POD_YAML} .config/containers/systemd/pod.yaml
+                ssh ubuntu@${EC2_SERVER_IP} ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml
                 rm -f ${env.APP_POD_YAML} 
             """
             echo "Restart and Status of java-maven appllication"
