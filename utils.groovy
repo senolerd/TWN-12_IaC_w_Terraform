@@ -55,8 +55,6 @@ void buildAndPushOCIImage() {
         // A pre-run and curl to port can be added here
 
         // Post-Build cleaning
-        sh 'podman image rm ${IMG_REPO_ADDR}'
-        sh 'podman image prune -f'
 
         _generatePodResourceYaml()
     }
@@ -230,15 +228,21 @@ void testApplication() {
             sh 'ssh ubuntu@${EC2_SERVER_IP} rm -rf /tmp/$TEST_APP_POD_YAML'
             echo "New image deployment is PASSED"
 
-            // Applying a promotion tag for passed image
+            
             withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+                // Applying a promotion tag for passed image
                 sh """
                     podman tag ${IMG_REPO_ADDR} "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
                     podman push "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
                 """
+
+                // Cleaning
+                sh """
+                    podman image rm "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
+                    podman image rm ${IMG_REPO_ADDR}
+                    podman image prune -f
+                """
             }
-
-
 
             _removeTestContainer()
         }
