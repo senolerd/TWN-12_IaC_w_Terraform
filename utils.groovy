@@ -5,6 +5,18 @@ void __init__() {
     env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"
 }
 
+void cleanUpJenkins(){
+    // Cleaning up test passed image from Jenkins
+    sh """
+        podman image rm "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${APP_VERSION}"
+        podman image rm ${IMG_REPO_ADDR}
+        podman image prune -f
+    """
+}
+
+
+
+
 void buildMvn() {
     echo '[buildMvn]: Building'
     markVersionOnIndexHtml()
@@ -193,7 +205,7 @@ void testApplication() {
             // Fuse and prepare deployment change of new image existence. 
             // Instant switch to new deployment for success pull. If image is not reachable just break the pipeline
             sh 'ssh ubuntu@${EC2_SERVER_IP} podman pull ${IMG_REPO_ADDR}'
-            echo "[testApplication]: New image (${IMG_REPO_ADDR}) pull is OK"
+            echo "[testApplication]: New image (${IMG_REPO_ADDR}) pulling is OK"
 
             sh """
                 scp ${TEST_APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:/tmp/
@@ -227,21 +239,16 @@ void testApplication() {
             """
             sh 'ssh ubuntu@${EC2_SERVER_IP} rm -rf /tmp/$TEST_APP_POD_YAML'
             echo "New image deployment is PASSED"
-
+            env.
             
             withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-                // Applying a promotion tag for passed image
+                // Applying a promotion tag for passed image 
+                env.PASSED_IMG = "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
                 sh """
-                    podman tag ${IMG_REPO_ADDR} "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
-                    podman push "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
+                    podman tag ${IMG_REPO_ADDR} "${PASSED_IMG}"
+                    podman push "${PASSED_IMG}"
                 """
 
-                // Cleaning
-                sh """
-                    podman image rm "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
-                    podman image rm ${IMG_REPO_ADDR}
-                    podman image prune -f
-                """
             }
 
             _removeTestContainer()
@@ -282,19 +289,39 @@ void deployApplication() {
     echo 'Deploying application'
     _quadletKube()
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
-        sh """
-            ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
-            scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
-            ssh ubuntu@${EC2_SERVER_IP} 'ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
-            rm -f ${env.APP_POD_YAML} 
-        """
-        echo "Restart and Status of java-maven appllication"
-        sh '''
-            ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
-            ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
-        '''
+
+        try {
+            // Updating for new pod yaml
+            sh "ssh ubuntu@${EC2_SERVER_IP} podman pull ${PASSED_IMG}"
+            sh """
+                ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
+                scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
+                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml"]; then mv ~/.config/containers/system/pod.yaml ~/.config/containers/system/pod.yaml.bak;fi'
+                ssh ubuntu@${EC2_SERVER_IP} 'ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
+                rm -f ${env.APP_POD_YAML} 
+            """
+            echo "Restart and Status of java-maven appllication"
+            sh '''
+                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
+                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
+            '''
+
+        } catch {
+            // Rollback to former state on any updating error 
+            sh """
+                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml.bak"; then mv ~/.config/containers/system/pod.yaml.bak ~/.config/containers/system/pod.yaml;fi'
+            """
+
+            sh '''
+                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
+                ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
+            '''
+        }
+
     }
 }
+
+
 
 void versionBump() {
 
