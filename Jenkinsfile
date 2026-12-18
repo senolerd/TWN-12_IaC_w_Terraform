@@ -41,6 +41,7 @@ pipeline {
             steps {
                 script {
                     utils = load 'utils.groovy'
+                    env.APP_VERSION = utils.getCurrentVersion()
                     utils.__init__()
                 }
             }

@@ -1,5 +1,4 @@
-void __init__() {
-    env.APP_VERSION = getCurrentVersion() 
+void __init__() { 
     env.IMAGE_NAME = "${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}"
     env.TEST_POD_NAME = "test-${env.PROJECT_NAME}"
     env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"
@@ -345,6 +344,7 @@ void markVersionOnIndexHtml() {
 
 void cleanUpJenkins(){
     // Cleaning up passed image from Jenkins
+    echo "[cleanUpJenkins]: Cleaning up"
     sh """
         podman image rm "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${APP_VERSION}"
         podman image rm ${IMG_REPO_ADDR}
