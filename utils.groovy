@@ -20,7 +20,7 @@ void buildAndPushOCIImage() {
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-        env.OCI_REPO_USER
+        env.OCI_REPO_USER = USER
         env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
 
         // Refreshing Chainguard JRE:latest / https://images.chainguard.dev/directory/image/jre
