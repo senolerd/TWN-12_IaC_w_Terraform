@@ -20,7 +20,7 @@ void buildAndPushOCIImage() {
     createContainerFile(jarFile)
     
     withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-        
+        env.OCI_REPO_USER
         env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
 
         // Refreshing Chainguard JRE:latest / https://images.chainguard.dev/directory/image/jre
@@ -75,7 +75,7 @@ void _generatePodResourceYaml() {
                 app: ${env.PROJECT_NAME}
             spec:
               containers:
-                - image: ${env.IMG_REPO_ADDR}
+                - image: "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${env.APP_VERSION}"
                   name: ${env.PROJECT_NAME}
                   ports:
                   - containerPort: 8080
@@ -99,7 +99,7 @@ void _generateTestPodResourceYaml() {
                 app: ${env.TEST_POD_NAME}
             spec:
               containers:
-                - image: ${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}
+                - image: ${env.IMG_REPO_ADDR}
                   name: ${env.TEST_POD_NAME}
                   ports:
                   - containerPort: 8080
