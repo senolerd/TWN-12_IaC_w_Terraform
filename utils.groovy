@@ -23,8 +23,16 @@ void buildAndPushOCIImage() {
         
         env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
 
+        // Refreshing Chainguard JRE:latest / https://images.chainguard.dev/directory/image/jre
+        sh 'podman pull ${BASE_IMAGE}'
+
+        String jre_img_dig = sh(script:"podman image inspect ${BASE_IMAGE} --format '{{.Digest }}'", returnStdout: true).trim()
+
         echo "[buildAndPushOCIImage]: Building image"
-        sh 'podman build -t ${IMG_REPO_ADDR} .'
+        sh """podman build \
+                --label org.opencontainers.image.base.digest=${jre_img_dig} \
+                --label opencontainers.image.base.name=${BASE_IMAGE} \
+                -t ${IMG_REPO_ADDR} ."""
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
         sh 'podman login ${OCI_REG_ADDR} -u ${USER} -p ${PASS}'
@@ -216,7 +224,6 @@ void testApplication() {
     }
 }
 
-
 def _quadletKube() {
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         echo 'Make sure systemd directory exist'
@@ -236,7 +243,7 @@ def _quadletKube() {
 
                 [Install]
                 WantedBy=default.target
-            '''.stripIndent()
+                '''.stripIndent()
         )
 
         sh "scp ${kube_file} ubuntu@${EC2_SERVER_IP}:.config/containers/systemd/java-maven.kube"
