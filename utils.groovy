@@ -5,14 +5,6 @@ void __init__() {
     env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"
 }
 
-void cleanUpJenkins(){
-    // Cleaning up test passed image from Jenkins
-    sh """
-        podman image rm "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${APP_VERSION}"
-        podman image rm ${IMG_REPO_ADDR}
-        podman image prune -f
-    """
-}
 
 
 
@@ -303,14 +295,15 @@ void deployApplication() {
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
             '''
+            echo "********* VERSION UPDATE IS SUCCESS ***************"
 
         } catch (err){
+            echo "********* VERSION UPDATE HAS ERROR ***************"
             echo "Rolling back upon update error. Error was ${err}"
             // Rollback to former state on any updating error 
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml.bak"; then mv ~/.config/containers/system/pod.yaml.bak ~/.config/containers/system/pod.yaml;fi'
             """
-
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
@@ -348,6 +341,15 @@ void markVersionOnIndexHtml() {
     String content = readFile(env.INDEX_PATH)
     content =  content.replace('version', "Version ${env.APP_VERSION} / ${env.IMAGE_NAME}" )
     writeFile(file: env.INDEX_PATH, text: content)
+}
+
+void cleanUpJenkins(){
+    // Cleaning up passed image from Jenkins
+    sh """
+        podman image rm "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${APP_VERSION}"
+        podman image rm ${IMG_REPO_ADDR}
+        podman image prune -f
+    """
 }
 
 return this
