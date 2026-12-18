@@ -239,17 +239,15 @@ void testApplication() {
             """
             sh 'ssh ubuntu@${EC2_SERVER_IP} rm -rf /tmp/$TEST_APP_POD_YAML'
             echo "New image deployment is PASSED"
-            env.
             
-            withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-                // Applying a promotion tag for passed image 
-                env.PASSED_IMG = "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
-                sh """
-                    podman tag ${IMG_REPO_ADDR} "${PASSED_IMG}"
-                    podman push "${PASSED_IMG}"
-                """
+            
+            // Applying a promotion tag for passed image 
+            env.PASSED_IMG = "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${env.APP_VERSION}"
+            sh """
+                podman tag ${IMG_REPO_ADDR} "${PASSED_IMG}"
+                podman push "${PASSED_IMG}"
+            """
 
-            }
 
             _removeTestContainer()
         }
