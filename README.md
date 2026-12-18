@@ -71,14 +71,23 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 |---|---|---|---|
 | 1 | `init` | `__init__()` | Reads the version from `pom.xml` with `mvn help:evaluate` and sets the image name and the test pod name |
 | 2 | `Java Maven code build` | `buildMvn()` | Writes the version and image name onto the start page (`index.html`), then `mvn clean package`, which produces the executable Spring Boot JAR |
-| 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, builds the image, pushes it to Docker Hub, removes the local copy and generates the pod YAML for this image |
+| 3 | `OCI Image Build and Push` | `buildAndPushOCIImage()` | Generates the `Containerfile`, pulls the current base image, builds the image with the base image's digest as a label, pushes it to Docker Hub, removes the local copy and generates the pod YAML for this image |
 | 4 | `AWS Deploy VPC Infra and EC2 Instance` | `iacDeploy()` | Makes sure the state bucket exists, runs `terraform init`, `validate` and `apply`, then reads the server's IP from the Terraform output |
 | 5 | `Deploying Application` | `testApplication()`, `deployApplication()` | Waits for the server, pulls the new image and tests it in a second pod on port 8081. Only if it answers, copies the pod YAML, points the Quadlet unit at it and restarts the unit |
 | 6 | `Version Bump` | `versionBump()` | Sets the next minor version in `pom.xml`, commits it and pushes it to the branch the build came from |
 
-**Traceable image tags.** Images are tagged `<app version>-<short commit>-bid_<build ID>`, for example `1.6.0-b5c835e-bid_42`. A running container can be traced back to its source commit and to the Jenkins build that made it. The same version and image name are written onto the app's start page during the build, so the browser shows which build is serving.
+**Traceable image tags.** Images are tagged `<app version>-<short commit>-bid_<build ID>`, for example `1.6.0-b5c835e-bid_42`. A running container can be traced back to its source commit and to the Jenkins build that made it. The same version and image name are written onto the app's start page during the build, so the browser shows which build is serving. The image also carries the standard OCI labels (`title`, `version` from `pom.xml`, `revision` with the commit, `created`, `source`, `authors`). Setting them matters, because labels are inherited through `FROM`. Without them, the app image would keep the base image's labels and describe itself as Chainguard's JRE.
 
 **Generated Containerfile.** The JAR's file name changes with every version, so the `Containerfile` is written during the build with the current name and is not kept in the repo. The base image's entrypoint is already `java`, which is why its `CMD` is only `["-jar", "<file>.jar"]`.
+
+**A fresh base image, recorded in every app image.** The base image is `cgr.dev/chainguard/jre:latest`, and it is pulled explicitly before every build. Without that pull, `podman build` would keep using whatever copy is cached on the Jenkins host, and the app would stop getting Chainguard's security fixes without anyone noticing. Freshness has a cost: `latest` moves, so the same commit built on two different days gets two different bases. To keep that traceable, the pipeline reads the digest the pull resolved to (`podman image inspect --format '{{.Digest}}'`) and writes it into the app image as standard OCI labels:
+
+```
+org.opencontainers.image.base.name   = cgr.dev/chainguard/jre:latest
+org.opencontainers.image.base.digest = sha256:<digest of the amd64 base image>
+```
+
+`latest` points to a multi-arch index, which lists one image per CPU architecture. The label records the digest of the amd64 image podman actually built on, not the index digest, because only the amd64 one names one exact set of layers. Podman picks the architecture from the Jenkins host, which is amd64 like the `t3.micro` server. A base image update that breaks the app's start is caught by the test pod before the live pod is replaced (see [Deployment over SSH](#deployment-over-ssh)).
 
 **Version bump comes last.** It runs only when every earlier stage has succeeded, so a failed build doesn't use up a version number. `build-helper:parse-version` and `versions:set` turn `1.6.0` into `1.7.0`. Jenkins checks out a commit rather than a branch (detached HEAD), so the push names its target explicitly: `git push origin HEAD:<branch>`.
 
@@ -219,7 +228,7 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 - **The bucket check reads CLI text.** `bucket_check()` matches strings in the AWS CLI output, which can change between CLI versions. Checking the exit code, or asking first with `aws s3api head-bucket`, would be sturdier. The bucket also has no versioning, so a damaged state file can't be rolled back.
 - **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
 - **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
-- **Unpinned versions:** the base image is `:latest`, and the provider lock file (`.terraform.lock.hcl`) is not committed, so two builds can use different versions.
+- **Unpinned versions:** the base image follows `:latest` on purpose, to get security fixes. Each app image records which base it used, but a build can't be reproduced exactly: building the same commit again may give a different base. Nothing scans the images for known vulnerabilities (CVEs) yet, so a fresh base is the only protection. The provider lock file (`.terraform.lock.hcl`) is not committed either, so two `terraform init` runs can pick different provider versions.
 - **The module does more than its name says:** `modules/vpc` also contains the security group and the instance. Splitting it into a network and a server module would make the network reusable.
 
 **Credentials**

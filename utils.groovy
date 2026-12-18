@@ -26,12 +26,23 @@ void buildAndPushOCIImage() {
         // Refreshing Chainguard JRE:latest / https://images.chainguard.dev/directory/image/jre
         sh 'podman pull ${BASE_IMAGE}'
 
-        String jre_img_dig = sh(script:"podman image inspect ${BASE_IMAGE} --format '{{.Digest }}'", returnStdout: true).trim()
+        String jre_img_dig = sh(script:"podman image inspect ${BASE_IMAGE} --format '{{.Digest}}'", returnStdout: true).trim()
+        
+
+        def createdAt = new Date().format("yyyy-MM-dd'T'HH:mm:ss'Z'", TimeZone.getTimeZone('UTC'))
 
         echo "[buildAndPushOCIImage]: Building image"
         sh """podman build \
+                --label org.opencontainers.image.base.name=${BASE_IMAGE}  \
+                --label org.opencontainers.image.authors="${PROJECT_NAME} Dev Team" \
+                --label org.opencontainers.image.created=${createdAt} \
+                --label org.opencontainers.image.source=${GIT_URL} \
+                --label org.opencontainers.image.title=${PROJECT_NAME} \
+                --label org.opencontainers.image.url="${GIT_URL}" \
+                --label org.opencontainers.image.vendor="${PROJECT_NAME} Dev Team" \
                 --label org.opencontainers.image.base.digest=${jre_img_dig} \
-                --label opencontainers.image.base.name=${BASE_IMAGE} \
+                --label org.opencontainers.image.revision="${env.GIT_COMMIT.take(7)}" \
+                --label org.opencontainers.image.version="${env.APP_VERSION}" \
                 -t ${IMG_REPO_ADDR} ."""
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
@@ -88,7 +99,7 @@ void _generateTestPodResourceYaml() {
                 app: ${env.TEST_POD_NAME}
             spec:
               containers:
-                - image: ${env.IMG_REPO_ADDR}
+                - image: ${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}
                   name: ${env.TEST_POD_NAME}
                   ports:
                   - containerPort: 8080
@@ -218,6 +229,16 @@ void testApplication() {
             """
             sh 'ssh ubuntu@${EC2_SERVER_IP} rm -rf /tmp/$TEST_APP_POD_YAML'
             echo "New image deployment is PASSED"
+
+            // Applying a promotion tag for passed image
+            withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+                sh """
+                    podman tag ${IMG_REPO_ADDR} "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
+                    podman push "${OCI_REG_ADDR}/${USER}/${PROJECT_NAME}:${env.APP_VERSION}"
+                """
+            }
+
+
 
             _removeTestContainer()
         }
