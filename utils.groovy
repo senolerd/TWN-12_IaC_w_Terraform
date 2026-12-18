@@ -307,7 +307,7 @@ void deployApplication() {
             '''
 
         } catch (err){
-            echo "Rolling back upon update error. Error was ${e}"
+            echo "Rolling back upon update error. Error was ${err}"
             // Rollback to former state on any updating error 
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml.bak"; then mv ~/.config/containers/system/pod.yaml.bak ~/.config/containers/system/pod.yaml;fi'
