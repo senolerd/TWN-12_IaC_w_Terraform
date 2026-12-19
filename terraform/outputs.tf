@@ -7,5 +7,5 @@ output "service_addr" {
 }
 
 output "server_addr" {
-  value = module.aws-infra.podman_server_ip
+  value = modules.aws-infra.podman_server_ip
 }

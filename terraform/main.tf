@@ -6,5 +6,5 @@ module "vpc" {
   vpc_cidr      = var.vpc_cidr
   instance_type = var.instance_type
   keypair_name  = var.keypair_name
-  aws_ami_term = var.aws_ami_term
+  aws_ami_term  = var.aws_ami_term
 }
