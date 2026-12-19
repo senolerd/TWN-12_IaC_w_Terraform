@@ -239,7 +239,6 @@ void testApplication() {
                 podman push "${PASSED_IMG}"
             """
 
-
             _removeTestContainer()
         }
     }
@@ -291,7 +290,7 @@ void deployApplication() {
                 ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
                 scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
 
-                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml" ]; then mv ~/.config/containers/system/pod.yaml ~/.config/containers/system/pod.yaml.bak;fi'
+                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/systemd/pod.yaml" ]; then mv ~/.config/containers/systemd/pod.yaml ~/.config/containers/systemd/pod.yaml.bak;fi'
                 ssh ubuntu@${EC2_SERVER_IP} 'ln -s ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
                 rm -f ${env.APP_POD_YAML} 
             """
@@ -307,7 +306,7 @@ void deployApplication() {
             echo "Rolling back upon update error. Error was ${err}"
             // Rollback to former state on any updating error 
             sh """
-                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml.bak" ]; then mv ~/.config/containers/system/pod.yaml.bak ~/.config/containers/system/pod.yaml;fi'
+                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/systemd/pod.yaml.bak" ]; then mv ~/.config/containers/systemd/pod.yaml.bak ~/.config/containers/systemd/pod.yaml;fi'
             """
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
@@ -317,8 +316,6 @@ void deployApplication() {
 
     }
 }
-
-
 
 void versionBump() {
 
