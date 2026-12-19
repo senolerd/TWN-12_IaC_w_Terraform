@@ -147,9 +147,9 @@ void iacDeploy() {
                   -backend-config="region=${env.REGION}" \
                   -backend-config="use_lockfile=true"
 
-                terraform -chdir=terraform  validate
+                terraform -chdir=terraform validate
   
-                terraform plan \
+                terraform -chdir=terraform apply -auto-approve \
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
