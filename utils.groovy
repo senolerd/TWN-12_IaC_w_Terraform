@@ -279,14 +279,20 @@ void deployApplication() {
     _quadletKube()
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
 
-        try {
-            // Updating for new pod yaml
-            sh "ssh ubuntu@${EC2_SERVER_IP} podman pull ${PASSED_IMG}"
+        try { // image placement check
+            sh "ssh ubuntu@${EC2_SERVER_IP} 'podman pull ${PASSED_IMG}'"
+        } catch (err) {
+            echo "Image is not placed on server. Access or server storage error"
+            error() // break the pipeline
+        }
+
+        try { // Updating for new pod yaml
             sh """
                 ssh ubuntu@${EC2_SERVER_IP} 'mkdir -p pod_yamls'
                 scp ${env.APP_POD_YAML} ubuntu@${EC2_SERVER_IP}:pod_yamls/
+
                 ssh ubuntu@${EC2_SERVER_IP} 'if [ -L "~/.config/containers/system/pod.yaml"]; then mv ~/.config/containers/system/pod.yaml ~/.config/containers/system/pod.yaml.bak;fi'
-                ssh ubuntu@${EC2_SERVER_IP} 'ln -sf ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
+                ssh ubuntu@${EC2_SERVER_IP} 'ln -s ~/pod_yamls/${env.APP_POD_YAML} ~/.config/containers/systemd/pod.yaml'
                 rm -f ${env.APP_POD_YAML} 
             """
             echo "Restart and Status of java-maven appllication"
