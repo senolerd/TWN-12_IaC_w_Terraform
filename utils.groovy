@@ -296,7 +296,6 @@ void deployApplication() {
             echo "Restart and Status of java-maven appllication"
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
-                error("CONTROLLED ERROR")
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} 'if [ -L ~/.config/containers/systemd/pod.yaml.bak ]; then rm -f ~/.config/containers/systemd/pod.yaml.bak;fi'
             '''
@@ -315,7 +314,6 @@ void deployApplication() {
             '''
             error("********* VERSION UPDATE HAS ERROR ***************")
         }
-
     }
 }
 
