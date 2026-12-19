@@ -281,8 +281,7 @@ void deployApplication() {
         try { // image placement check
             sh "ssh ubuntu@${EC2_SERVER_IP} 'podman pull ${PASSED_IMG}'"
         } catch (err) {
-            echo "Image is not placed on server. Access or server storage error"
-            error() // break the pipeline
+            error("[utils.deployApplication]: Image is not placed on server. Access or server storage error ") 
         }
 
         try { // Updating for new pod yaml
@@ -298,11 +297,12 @@ void deployApplication() {
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
+                ssh ubuntu@${EC2_SERVER_IP} 'if [ -L ~/.config/containers/systemd/pod.yaml.bak ]; then rm -f ~/.config/containers/systemd/pod.yaml.bak;fi'
             '''
+
             echo "********* VERSION UPDATE IS SUCCESS ***************"
 
         } catch (err){
-            echo "********* VERSION UPDATE HAS ERROR ***************"
             echo "Rolling back upon update error. Error was ${err}"
             // Rollback to former state on any updating error 
             sh """
@@ -312,6 +312,7 @@ void deployApplication() {
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
             '''
+            error("********* VERSION UPDATE HAS ERROR ***************")
         }
 
     }
@@ -349,8 +350,8 @@ void cleanUpJenkins(){
     // Cleaning up passed image from Jenkins
     echo "[cleanUpJenkins]: Cleaning up"
     sh """
-        podman image rm "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${APP_VERSION}"
-        podman image rm ${IMG_REPO_ADDR}
+        podman image rm -i "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${APP_VERSION}"
+        podman image rm -i ${IMG_REPO_ADDR}
         podman image prune -f
     """
 }
