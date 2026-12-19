@@ -22,9 +22,9 @@ void buildAndPushOCIImage() {
     String jarFile = sh(script: "ls target/*.jar", returnStdout: true).trim().split("/")[-1]
     createContainerFile(jarFile)
     
-    withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'PASS', usernameVariable: 'USER')]) {
-        env.OCI_REPO_USER = USER
-        env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${USER}/${IMAGE_NAME}"
+    withCredentials([usernamePassword(credentialsId: env.OCI_REG_CRED_ID, passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
+        env.OCI_REPO_USER = DOCKER_USER
+        env.IMG_REPO_ADDR = "${OCI_REG_ADDR}/${DOCKER_USER}/${IMAGE_NAME}"
 
         // Refreshing Chainguard JRE:latest / https://images.chainguard.dev/directory/image/jre
         sh 'podman pull ${BASE_IMAGE}'
@@ -49,7 +49,7 @@ void buildAndPushOCIImage() {
                 -t ${IMG_REPO_ADDR} ."""
 
         echo "[buildAndPushOCIImage]: logging in to ${env.OCI_REG_ADDR}"
-        sh 'podman login ${OCI_REG_ADDR} -u ${USER} -p ${PASS}'
+        sh 'echo ${DOCKER_PW} | podman login ${OCI_REG_ADDR} -u ${DOCKER_USER} --password-stdin '
 
         echo "[buildAndPushOCIImage]: pushing image "
         sh 'podman push ${IMG_REPO_ADDR}'
@@ -189,7 +189,7 @@ void testApplication() {
             '''
             echo "[testApplication]: Server SSH connection OK. Podman installed."
             echo '[testApplication]: Trying to login docker.io'
-            sh 'ssh ubuntu@${EC2_SERVER_IP} podman login ${OCI_REG_ADDR} -u $DOCKER_USER -p $DOCKER_PW '
+            sh 'echo ${DOCKER_PW} | ssh ubuntu@${EC2_SERVER_IP}  podman login ${OCI_REG_ADDR} -u ${DOCKER_USER} --password-stdin'
             
             _removeTestContainer()
 
@@ -296,7 +296,6 @@ void deployApplication() {
             echo "Restart and Status of java-maven appllication"
             sh '''
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user restart java-maven"
-                exit 1
                 ssh ubuntu@${EC2_SERVER_IP} "systemctl --user status java-maven"
                 ssh ubuntu@${EC2_SERVER_IP} 'if [ -L ~/.config/containers/systemd/pod.yaml.bak ]; then rm -f ~/.config/containers/systemd/pod.yaml.bak;fi'
             '''
