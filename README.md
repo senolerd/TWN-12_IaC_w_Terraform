@@ -159,7 +159,7 @@ ln -sf ~/pod_yamls/app-pod-<version>-<commit>-bid_<build ID>.yaml ~/.config/cont
 systemctl --user restart java-maven
 ```
 
-**Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running, but at that point SSH may not answer yet and user data is still installing packages. The first version of this stage slept for 90 seconds: too long for a server that already exists, and not guaranteed to be enough for a new one. The second version polled SSH, but SSH comes up before Podman is installed. The current loop runs `podman -v` over SSH until it succeeds, which checks the network, the key and the Podman installation at once. On an existing server it passes on the first try.
+**Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running, but at that point SSH may not answer yet and user data is still installing packages. The first version of this stage slept for 90 seconds: too long for a server that already exists, and not guaranteed to be enough for a new one. The second version polled SSH, but SSH comes up before Podman is installed. The current loop runs `podman -v` over SSH until it succeeds, which checks the network, the key and the Podman installation at once. On an existing server it passes on the first try. The loop gives up after a fixed number of tries and fails the build, so a wrong key, a wrong IP or a failed Podman installation can't keep the build waiting forever. SSH's own error messages stay in the log, so each failed try shows why it failed: a timeout while the server boots, a refused connection before SSH is up, or a missing `podman` while user data is still installing it. The counter uses POSIX arithmetic (`t1=$((t1 + 1))`), because Jenkins runs `sh` steps with `/bin/sh`, which isn't bash on every system.
 
 **Host keys.** The first connection uses `StrictHostKeyChecking=accept-new`: an unknown server is accepted and remembered, but a server whose key has changed is refused. The earlier `StrictHostKeyChecking=no` would have connected in both cases.
 
@@ -230,7 +230,6 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 - **The automatic rollback goes back one version only:** it restores the version that was live just before the deploy, even if that one has problems too. The first deploy on a new server has nothing to go back to. Going further back is done by hand.
 - **The version tag is added before the deploy:** if the deploy step fails and rolls back, `:<version>` already exists on Docker Hub for a version that never went live. Because the version isn't bumped, the next build of the same version moves that tag to its own image.
 - **The test is shallow:** it only waits for HTTP 200 on `/`, for at most 10 seconds. A slower start counts as a failure.
-- **No timeout on the wait loop:** with a wrong key or a failed Podman installation, the loop waits until someone stops the build, and SSH's error message is hidden. A stage `timeout` would fix this.
 - **No automated tests:** the Maven build would run them, but the demo app has none.
 
 **Infrastructure**
