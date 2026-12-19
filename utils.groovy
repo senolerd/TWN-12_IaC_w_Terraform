@@ -137,7 +137,6 @@ void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         bucket_check()
-        // dir("terraform/"){
             sh("""
                 terraform -version
                 echo "Terraform init"
@@ -156,8 +155,8 @@ void iacDeploy() {
                     -var="instance_type=${env.INSTANCE_TYPE}" \
                     -var="aws_ami_term=${env.AWS_AMI_TERM}"
             """)
+            
             env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
-        // }
     }
 }
 
@@ -168,21 +167,21 @@ def _removeTestContainer(){
 
 void testApplication() {
     _generateTestPodResourceYaml()
-    echo 'Testing new image deployment'
+    echo "Testing new image deployment on EC2 (${EC2_SERVER_IP})"
     
     sshagent(credentials: [ EC2_PRIVATE_KEY_ID ]) {
         withCredentials([usernamePassword(credentialsId: OCI_REG_CRED_ID , passwordVariable: 'DOCKER_PW', usernameVariable: 'DOCKER_USER')]) {
 
             echo '[testApplication]: SSH connection test to server'
-            sh '''
-                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
+            sh """
+                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP}} "podman -v" 2>/dev/null; do
                     echo "[testApplication]: Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
                     sleep 2
                 done 
-            '''
+            """
             echo "[testApplication]: Server SSH connection OK. Podman installed."
             echo '[testApplication]: Trying to login docker.io'
-            sh 'echo ${DOCKER_PW} | ssh ubuntu@${EC2_SERVER_IP}  podman login ${OCI_REG_ADDR} -u ${DOCKER_USER} --password-stdin'
+            sh 'echo ${DOCKER_PW} | ssh ubuntu@${EC2_SERVER_IP} podman login ${OCI_REG_ADDR} -u ${DOCKER_USER} --password-stdin'
             
             _removeTestContainer()
 
