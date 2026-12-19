@@ -94,7 +94,6 @@ pipeline {
         always{
             script {
                 utils = load 'utils.groovy'
-                utils.__init__()
                 utils.cleanUpJenkins()
             } 
         }

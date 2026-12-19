@@ -134,7 +134,7 @@ void bucket_check() {
 }
 
 void iacDeploy() {
-    echo "[createContainerFile]: Creating Infrastructure"
+    echo "[iacDeploy]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         bucket_check()
         dir("terraform"){
@@ -332,7 +332,7 @@ void versionBump() {
         sh "git push origin HEAD:${GIT_BRANCH.replaceFirst('^origin/', '')}"
    }
 
-   echo "server is ready at http://${env.EC2_SERVER_IP}:8080"
+   echo "Server is ready at http://${env.EC2_SERVER_IP}:8080"
 }
 
 void markVersionOnIndexHtml() {
@@ -343,11 +343,12 @@ void markVersionOnIndexHtml() {
 }
 
 void cleanUpJenkins(){
-    // Cleaning up passed image from Jenkins
     echo "[cleanUpJenkins]: Cleaning up"
     sh """
-        podman image rm -i "${OCI_REG_ADDR}/${OCI_REPO_USER}/${PROJECT_NAME}:${APP_VERSION}"
-        podman image rm -i ${IMG_REPO_ADDR}
+        project_images=\$(podman images --format '{{.Repository}}:{{.Tag}}' --filter label=org.opencontainers.image.title=${PROJECT_NAME})
+        if [ -n "\$project_images" ]; then
+             podman rmi -i \$project_images
+        fi
         podman image prune -f
     """
 }

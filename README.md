@@ -106,7 +106,7 @@ org.opencontainers.image.base.digest = sha256:<digest of the amd64 base image>
 | VPC | `10.10.0.0/16`, DNS hostnames enabled |
 | Public subnet | `10.10.1.0/24` in the region's `a` zone, gives instances a public IP, routed to the internet gateway |
 | Private subnet | `10.10.2.0/24` in the region's `a` zone, no internet route, not used yet |
-| Security group | Inbound 8080 and 443 from anywhere, 22 only from the Jenkins host's public IP. All outbound traffic is allowed |
+| Security group | Inbound 8080 from anywhere, 22 only from the Jenkins host's public IP. All outbound traffic is allowed |
 | EC2 instance | Latest Ubuntu 24.04 image from Canonical, `t3.micro`, Podman installed at first boot |
 
 **Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
@@ -123,49 +123,79 @@ org.opencontainers.image.base.digest = sha256:<digest of the amd64 base image>
 
 ## Deployment over SSH
 
-The deploy stage loads the EC2 private key with `sshagent`, so the key is never written to the workspace. It runs in two steps.
+The deploy stage loads the EC2 private key with `sshagent`, so the key is never written to the workspace. The stage has two parts: a test, then the switch.
 
 **Test (`testApplication()`):**
 
-1. waits until the server is ready,
-2. logs Podman on the server in to Docker Hub, removes any test pod left from an earlier failed build, and pulls the new image,
-3. starts the new image in a separate test pod (`test-java-maven-app`) that publishes port 8081, next to the live pod on 8080,
-4. requests `http://localhost:8081` on the server once a second, for up to 10 seconds. If it never gets HTTP 200, the build stops,
-5. after a pass, adds the version tag to the image on Jenkins, pushes it, and removes the test pod.
+1. Wait until the server is ready (see [below](#waiting)).
+2. Log Podman on the server in to Docker Hub, remove any test pod left from an earlier failed build, and pull the new image.
+3. Start the new image in a separate test pod (`test-java-maven-app`) on port 8081, next to the live pod on 8080.
+4. Request `http://localhost:8081` on the server once a second, for up to 10 seconds. No HTTP 200 stops the build.
+5. After a pass: add the version tag to the image on Jenkins, push it, and remove the test pod.
 
-**A failed test pod is kept for investigation.** When the test fails, the pipeline stops and leaves the test pod running, so its logs (`podman logs`) and state can be checked on the server. The next build removes it before it starts a new one.
+**A failed test pod is kept for investigation.** The build stops and leaves the pod running, so its logs (`podman logs`) and state can be checked on the server. The next build removes it.
 
 **Deploy (`deployApplication()`):**
 
-1. writes the Quadlet unit `~/.config/containers/systemd/java-maven.kube` and runs `systemctl --user daemon-reload`,
-2. pulls the version tag on the server. Image names are local to each machine: the server has the tested image only under its build tag, so without this pull the restart would have to fetch the new name from Docker Hub after the old pod is already stopped,
-3. copies the pod YAML of this build to `~/pod_yamls/` on the server,
-4. renames the current symlink `~/.config/containers/systemd/pod.yaml` to `pod.yaml.bak` and creates a new `pod.yaml` pointing at the new manifest,
-5. restarts the `java-maven` service and prints its status,
-6. after a successful restart, deletes `pod.yaml.bak`.
+1. Write the Quadlet unit `~/.config/containers/systemd/java-maven.kube` and run `systemctl --user daemon-reload`.
+2. Pull the version tag on the server.
+3. Copy this build's pod YAML to `~/pod_yamls/`.
+4. Rename the current symlink `~/.config/containers/systemd/pod.yaml` to `pod.yaml.bak`, and create a new `pod.yaml` pointing at the new manifest.
+5. Restart the `java-maven` service and print its status.
+6. After a successful restart, delete `pod.yaml.bak`.
 
-**Automatic rollback.** If any of steps 3 to 6 fails, the pipeline renames `pod.yaml.bak` back to `pod.yaml`, restarts the service with the previous version, and then fails the build, so the version is not bumped. This was tested by breaking a deploy on purpose: the previous version came back and the build turned red. The backup is deleted after every successful deploy. Otherwise a deploy that fails before the backup step (for example while copying the YAML) would find an old backup and go back two versions instead of one.
+**Nothing is replaced until the new version has proven itself.** Restarting the service removes the old pod first, so everything that can fail happens before that:
 
-**The pod is a systemd service (Quadlet).** Quadlet is Podman's systemd generator. On `daemon-reload` it turns `java-maven.kube` into `java-maven.service`, which starts the pod with `podman kube play --replace` and removes it with `podman kube down` when it stops. The unit is `WantedBy=default.target`, and the `ubuntu` user's systemd instance starts at boot because of lingering, so the app comes back after a reboot without anyone logging in. The unit always reads the same path, `pod.yaml`. A deploy only moves that symlink to the new manifest and restarts the service, so the unit file is the same for every build.
+- The new image is pulled and really started, on another port. A missing image, a registry problem, or an app that doesn't start or answer stops the build while the old version still serves.
+- The version tag is pulled too (step 2). Image names are local to each machine: the server knows the tested image only by its build tag. Without this pull, the restart would have to fetch the new name from Docker Hub after the old pod has stopped.
+- The check runs on the server itself, so port 8081 stays closed in the security group.
 
-**Nothing is replaced until the new version has proven itself.** Restarting the service removes the old pod first, so everything that can fail is done before it: the pull, and a real start of the new image on another port. A missing image, a registry problem, or an app that doesn't start or doesn't answer stops the pipeline while the old version is still serving. The switch then uses an image that is already on the server, under the name the pod YAML asks for. The check runs on the server itself, so port 8081 doesn't have to be opened in the security group.
+**Automatic rollback.** If any of steps 3 to 6 fails, the pipeline:
 
-**A pod YAML instead of `podman run`.** The deployment is described in a file, and the server is told to match it. The first version of this stage removed the old container and typed out a new `podman run` command over SSH, so the port, the name and the image existed only as command-line flags. Now they are in a Kubernetes `Pod` manifest that Podman understands natively, so the server needs no extra tool. Docker Compose follows the same idea, but on a Podman server it would need a separate Compose tool installed.
+- renames `pod.yaml.bak` back to `pod.yaml`,
+- restarts the service with the previous version,
+- fails the build, so the version is not bumped.
 
-**One manifest per build.** The image tag changes with every version and `kube play` doesn't fill in variables, so the pipeline writes the manifest itself, the same way it writes the `Containerfile`. The file is named after the version, commit and build, for example `app-pod-1.6.0-b5c835e-bid_42.yaml`, and earlier ones stay on the server. That leaves a history of what was deployed, and a manual way back to any earlier version, beyond the automatic one-step rollback: every manifest uses the same pod name, so pointing the symlink at an older file and restarting the service brings that version back:
+This was tested by breaking a deploy on purpose: the previous version came back and the build turned red. The backup is deleted after every successful deploy. Otherwise a deploy that failed before step 4 (for example while copying the YAML) would find an old backup and go back two versions instead of one.
+
+**The pod is a systemd service (Quadlet).** Quadlet is Podman's systemd generator.
+
+- On `daemon-reload` it turns `java-maven.kube` into `java-maven.service`. The service starts the pod with `podman kube play --replace` and removes it with `podman kube down`.
+- The unit is `WantedBy=default.target`. Lingering starts the `ubuntu` user's systemd instance at boot, so the app comes back after a reboot without anyone logging in.
+- The unit always reads the same path, `pod.yaml`. A deploy only moves that symlink and restarts the service, so the unit file never changes.
+
+**A pod YAML instead of `podman run`.** The deployment is described in a file, and the server is told to match it. Port, name and image live in a Kubernetes `Pod` manifest, which Podman understands natively, so the server needs no extra tool. Docker Compose follows the same idea, but on a Podman server it needs a separate Compose tool.
+
+**One manifest per build.** `kube play` doesn't fill in variables, and the image tag changes with every version. So the pipeline writes the manifest itself, the same way it writes the `Containerfile`.
+
+- The file is named after the version, commit and build, for example `app-pod-1.6.0-b5c835e-bid_42.yaml`.
+- Earlier manifests stay on the server, as a history of what was deployed.
+- Every manifest uses the same pod name, so any earlier version can be brought back by hand, beyond the automatic one-step rollback:
 
 ```bash
 ln -sf ~/pod_yamls/app-pod-<version>-<commit>-bid_<build ID>.yaml ~/.config/containers/systemd/pod.yaml
 systemctl --user restart java-maven
 ```
 
-**Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running, but at that point SSH may not answer yet and user data is still installing packages. The first version of this stage slept for 90 seconds: too long for a server that already exists, and not guaranteed to be enough for a new one. The second version polled SSH, but SSH comes up before Podman is installed. The current loop runs `podman -v` over SSH until it succeeds, which checks the network, the key and the Podman installation at once. On an existing server it passes on the first try. The loop gives up after a fixed number of tries and fails the build, so a wrong key, a wrong IP or a failed Podman installation can't keep the build waiting forever. SSH's own error messages stay in the log, so each failed try shows why it failed: a timeout while the server boots, a refused connection before SSH is up, or a missing `podman` while user data is still installing it. The counter uses POSIX arithmetic (`t1=$((t1 + 1))`), because Jenkins runs `sh` steps with `/bin/sh`, which isn't bash on every system.
+<a id="waiting"></a>**Waiting for the real condition instead of sleeping.** `terraform apply` returns when AWS reports the instance as running. SSH and Podman come later, while user data is still installing packages. So the pipeline runs `podman -v` over SSH, with a 2-second pause between tries, until it answers:
 
-**Host keys.** The first connection uses `StrictHostKeyChecking=accept-new`: an unknown server is accepted and remembered, but a server whose key has changed is refused. The earlier `StrictHostKeyChecking=no` would have connected in both cases.
+- One check covers the network, the key and the Podman installation.
+- On an existing server it passes on the first try. On a new server (build 324), SSH answered at once, `podman` was missing for 8 tries, and the 9th passed: about 25 seconds.
+- After 60 retries it fails the build, so a wrong key, a wrong IP or a failed installation can't hang it.
+- SSH's own errors stay in the log, so each failed try shows why: a timeout while the server boots, a refused connection before SSH is up, or a missing `podman`.
+- The counter is POSIX (`t1=$((t1 + 1))`), because Jenkins runs `sh` steps with `/bin/sh`, which isn't bash on every system.
+
+**Host keys.** The first connection uses `StrictHostKeyChecking=accept-new`: an unknown server is accepted and remembered, but a server whose key has changed is refused.
+
+**How this stage evolved.**
+
+- **Waiting:** first a fixed 90-second sleep (too long for an existing server, not guaranteed for a new one), then polling SSH (but SSH is up before Podman), now the `podman -v` check.
+- **Deploying:** first removing the old container and typing a new `podman run` over SSH, so port, name and image existed only as command-line flags. Now a pod YAML run by Quadlet.
+- **Host keys:** first `StrictHostKeyChecking=no`, which would also have connected to a server whose key had changed. Now `accept-new`.
 
 ## Getting started
 
-**On the Jenkins agent:** Podman, Terraform (1.10 or newer, for S3 state locking), AWS CLI, Git, an SSH client and JDK 17.
+**On the Jenkins agent:** Podman, Terraform (1.11 or newer, for S3 state locking), AWS CLI, Git, an SSH client and JDK 17.
 
 **In Jenkins:** the Pipeline, Git, Credentials Binding and SSH Agent plugins, and a Maven installation named `Maven` in the global tool configuration.
 
@@ -221,30 +251,6 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 - Podman runs rootless on the server: the container runs under the `ubuntu` user, not under a root daemon.
 - The app image uses Chainguard's minimal JRE base image, which runs as a non-root user by default.
 
-## Known limitations / next steps
-
-**Pipeline**
-
-- **Short downtime on every deployment:** restarting the service stops the old pod before the new one starts, because both need port 8080. Avoiding it would take a second port and a reverse proxy in front.
-- **Nothing checks the live pod after the switch:** the test pod proves the image works, but the live pod differs from it. It is generated by another function, uses the version tag instead of the build tag, publishes port 8080 instead of 8081, and is started by the Quadlet unit instead of directly. After the restart, only `systemctl status` is checked. That shows the unit is active, not that the app answers on 8080. A mistake in the live pod's YAML, or an app that crashes a few seconds after starting, would leave a green build and no rollback.
-- **The automatic rollback goes back one version only:** it restores the version that was live just before the deploy, even if that one has problems too. The first deploy on a new server has nothing to go back to. Going further back is done by hand.
-- **The version tag is added before the deploy:** if the deploy step fails and rolls back, `:<version>` already exists on Docker Hub for a version that never went live. Because the version isn't bumped, the next build of the same version moves that tag to its own image.
-- **The test is shallow:** it only waits for HTTP 200 on `/`, for at most 10 seconds. A slower start counts as a failure.
-- **No automated tests:** the Maven build would run them, but the demo app has none.
-
-**Infrastructure**
-
-- **Changing `REGION` still needs one manual step:** EC2 key pairs belong to one region, so `devops-key` has to exist in the new region too. The subnets assume the region has an `a` zone. Zone letters are mapped per AWS account, and in a few regions an account may not have one. The `aws_availability_zones` data source would pick a zone that exists.
-- **The bucket check reads CLI text.** `bucket_check()` matches strings in the AWS CLI output, which can change between CLI versions. Checking the exit code, or asking first with `aws s3api head-bucket`, would be sturdier. The bucket also has no versioning, so a damaged state file can't be rolled back.
-- **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
-- **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
-- **Unpinned versions:** the base image follows `:latest` on purpose, to get security fixes. Each app image records which base it used, but a build can't be reproduced exactly: building the same commit again may give a different base. Nothing scans the images for known vulnerabilities (CVEs) yet, so a fresh base is the only protection. The provider lock file (`.terraform.lock.hcl`) is not committed either, so two `terraform init` runs can pick different provider versions.
-- **One module for everything:** `modules/infra` holds the network, the security group and the instance together. Splitting it into a network and a server module would make the network reusable for other servers.
-
-**Credentials**
-
-- **The server gets the read/write Docker Hub token,** although it only pulls, and neither Jenkins nor the server logs out afterwards. A separate read-only token would be enough for the server.
-- **Long-lived AWS access key:** an instance profile or OIDC federation would remove the static key.
 
 ## Bootcamp assignment coverage
 
@@ -260,8 +266,6 @@ This is the Module 12 (Infrastructure as Code with Terraform) demo project *Comp
 | CI: build and push the image to Docker Hub | Stage 3, `buildAndPushOCIImage()`, with Podman instead of Docker |
 | CD: provision EC2 with Terraform | Stage 4, `iacDeploy()` |
 | CD: deploy the new version with Docker Compose | Stage 5, `deployApplication()`. **Different tool, same idea:** the app is described in a pod YAML that is copied to the server and run by a Quadlet unit (`podman kube play --replace` under systemd). It does the job of the Compose file, in the format Podman supports natively (see [Deployment over SSH](#deployment-over-ssh)) |
-
-Beyond the assignment: automatic version bump with a commit back to GitHub, remote state with locking configured from the pipeline, a test pod before every switch, the app as a systemd service that survives reboots, and an SSH rule that follows the Jenkins host's IP.
 
 ## Credits
 
