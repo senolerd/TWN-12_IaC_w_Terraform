@@ -176,12 +176,12 @@ void testApplication() {
             echo '[testApplication]: SSH connection test to server'
             sh """
                 t1=0
-                tmax=60
-                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP} "podman -v" 2>/dev/null; do
-                    echo "[testApplication]: ( \$((t1))/\$((tmax)) ) Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
+                tmax=15
+                until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@127.0.0.1 "podman -v" 2>/dev/null; do
+                    echo "[testApplication]: ( \$t1/\$tmax ) Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
                     sleep 2
-                    ((t1++))
-                    if [ "\$((t1))" -gt "\$((tmax))" ]; then echo "Jenkins can't connect to deployment server"; exit 1; fi
+                    t1=\$((t1 + 1))
+                    if [ "\$t1" -gt "\$tmax" ]; then echo "Jenkins can't connect to deployment server"; exit 1; fi
                 done 
             """
             echo "[testApplication]: Server SSH connection OK. Podman installed."

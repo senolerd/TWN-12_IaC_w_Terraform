@@ -60,8 +60,8 @@ users ──> http://<server public IP>:8080
 | `src/`, `pom.xml` | The Spring Boot application and its Maven build |
 | `Jenkinsfile` | Declarative pipeline: stage order and all settings (image, registry, AWS region, instance type, server image, state bucket, credential IDs) |
 | `utils.groovy` | Pipeline step logic, loaded with `load` from the `Jenkinsfile` |
-| `terraform/EC2/` | Terraform root module: providers, S3 backend, input variables, outputs |
-| `terraform/EC2/modules/vpc/` | Local module with the network, the security group and the EC2 instance |
+| `terraform/` | Terraform root module: providers, S3 backend, input variables, outputs |
+| `terraform/modules/infra/` | Local module with the network, the security group and the EC2 instance |
 
 ## CI/CD pipeline (Jenkins)
 
@@ -99,7 +99,7 @@ org.opencontainers.image.base.digest = sha256:<digest of the amd64 base image>
 
 ## Infrastructure (Terraform)
 
-`terraform/EC2` calls one local module that creates:
+`terraform/` calls one local module, `infra`, that creates:
 
 | Resource | Details |
 |---|---|
@@ -109,7 +109,7 @@ org.opencontainers.image.base.digest = sha256:<digest of the amd64 base image>
 | Security group | Inbound 8080 and 443 from anywhere, 22 only from the Jenkins host's public IP. All outbound traffic is allowed |
 | EC2 instance | Latest Ubuntu 24.04 image from Canonical, `t3.micro`, Podman installed at first boot |
 
-**Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/EC2/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
+**Remote state, configured by the pipeline.** A Jenkins workspace can be wiped at any time. If the state file were lost with it, the next build would create a second VPC and server. That's why the state is in S3. The `backend "s3"` block in [`providers.tf`](terraform/providers.tf) is empty on purpose: backend blocks can't use Terraform variables, so the bucket, key and region are passed to `terraform init` with `-backend-config`. The `Jenkinsfile` stays the one place where these settings are defined.
 
 **The state bucket is created outside Terraform.** Terraform needs the bucket before it can store any state, so it can't create it in the same configuration. The pipeline runs `aws s3 mb` first. Bucket names are unique across all of AWS, so the region is part of the name (`terraform-states-<region>-<suffix>`), and each region gets its own bucket. The state key is named after the project (`java-maven-app.tfstate`). `bucket_check()` reads the command's output instead of trusting it blindly. `make_bucket: <name>` (a new bucket, or one you already own in `us-east-1`) and `BucketAlreadyOwnedByYou` (one you already own in another region) let the build go on. Anything else stops the build with the CLI's own message: the name is taken by another AWS account, permissions are missing, or there are no credentials. This way the build fails at the real cause, not later at `terraform init`.
 
@@ -193,7 +193,7 @@ systemctl --user restart java-maven
 **Teardown.** The pipeline has no destroy stage. With AWS credentials set in your shell, and the same values as in the `Jenkinsfile`:
 
 ```bash
-cd terraform/EC2
+cd terraform
 
 terraform init \
   -backend-config="bucket=<S3_BACKEND_BUCKET>" \
@@ -240,7 +240,7 @@ The state bucket is not managed by Terraform, so it stays. Delete it separately,
 - **Nothing is cleaned up on the server:** old images and manifests stay. That makes a rollback possible, but the disk fills up slowly.
 - **Plain HTTP on a changing IP:** port 443 is open but nothing listens on it yet. An Elastic IP, a DNS name and a reverse proxy with TLS would be the next step.
 - **Unpinned versions:** the base image follows `:latest` on purpose, to get security fixes. Each app image records which base it used, but a build can't be reproduced exactly: building the same commit again may give a different base. Nothing scans the images for known vulnerabilities (CVEs) yet, so a fresh base is the only protection. The provider lock file (`.terraform.lock.hcl`) is not committed either, so two `terraform init` runs can pick different provider versions.
-- **The module does more than its name says:** `modules/vpc` also contains the security group and the instance. Splitting it into a network and a server module would make the network reusable.
+- **One module for everything:** `modules/infra` holds the network, the security group and the instance together. Splitting it into a network and a server module would make the network reusable for other servers.
 
 **Credentials**
 
@@ -255,7 +255,7 @@ This is the Module 12 (Infrastructure as Code with Terraform) demo project *Comp
 |---|---|
 | Create an SSH key pair | Prepared before the pipeline, used by name (`EC2_KEY_PAIR_NAME`). The private key is a Jenkins credential |
 | Install Terraform in Jenkins | Prepared before the pipeline as part of the Jenkins setup (see [Getting started](#getting-started)) |
-| Terraform configuration in the app's repo | [`terraform/EC2/`](terraform/EC2) |
+| Terraform configuration in the app's repo | [`terraform/`](terraform) |
 | "Provision" step in the `Jenkinsfile` | Stage 4, `iacDeploy()` |
 | CI: build the Java Maven artifact | Stage 2, `buildMvn()` |
 | CI: build and push the image to Docker Hub | Stage 3, `buildAndPushOCIImage()`, with Podman instead of Docker |
