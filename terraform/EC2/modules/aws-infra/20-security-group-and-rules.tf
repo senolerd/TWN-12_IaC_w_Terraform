@@ -19,17 +19,17 @@ resource "aws_vpc_security_group_ingress_rule" "http-ingress" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "https-ingress" {
-  security_group_id = aws_security_group.deployment_SG.id
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 443
-  to_port           = 443
-  ip_protocol       = "tcp"
-  description       = "${var.project_name} HTTPS access from outside"
-  tags = {
-    Name = "https access_yall"
-  }
-}
+# resource "aws_vpc_security_group_ingress_rule" "https-ingress" {
+#   security_group_id = aws_security_group.deployment_SG.id
+#   cidr_ipv4         = "0.0.0.0/0"
+#   from_port         = 443
+#   to_port           = 443
+#   ip_protocol       = "tcp"
+#   description       = "${var.project_name} HTTPS access from outside"
+#   tags = {
+#     Name = "https access_yall"
+#   }
+# }
 
 resource "aws_vpc_security_group_ingress_rule" "jenkins_ssh_ingress_ipv4" {
   security_group_id = aws_security_group.deployment_SG.id

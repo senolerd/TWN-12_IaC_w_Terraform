@@ -39,9 +39,9 @@ void buildAndPushOCIImage() {
                 --label org.opencontainers.image.base.name=${BASE_IMAGE}  \
                 --label org.opencontainers.image.authors="${PROJECT_NAME} Dev Team" \
                 --label org.opencontainers.image.created=${createdAt} \
-                --label org.opencontainers.image.source=${GIT_URL} \
                 --label org.opencontainers.image.title=${PROJECT_NAME} \
-                --label org.opencontainers.image.url="${GIT_URL}" \
+                --label org.opencontainers.image.source="" \
+                --label org.opencontainers.image.url="" \
                 --label org.opencontainers.image.vendor="${PROJECT_NAME} Dev Team" \
                 --label org.opencontainers.image.base.digest=${jre_img_dig} \
                 --label org.opencontainers.image.revision="${env.GIT_COMMIT.take(7)}" \
