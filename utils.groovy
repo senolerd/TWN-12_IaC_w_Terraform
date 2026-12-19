@@ -7,6 +7,7 @@ void __init__() {
 void buildMvn() {
     echo '[buildMvn]: Building'
     markVersionOnIndexHtml()
+    error("testing cleanup empty list")
     sh "mvn clean package"
 }
 
