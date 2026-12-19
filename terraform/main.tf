@@ -1,5 +1,5 @@
 module "vpc" {
-  source        = "./modules/aws-infra"
+  source        = "./modules/infra"
   project_name  = var.project_name
   region        = var.region
   subnets       = var.subnets
