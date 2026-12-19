@@ -137,26 +137,27 @@ void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         bucket_check()
-            sh("""
+        dir("terraform"){
+            sh """
                 terraform -version
-                echo "Terraform init"
-                terraform -chdir=terraform init \
-                  -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
-                  -backend-config="key=${env.S3_BACKEND_KEY}" \
-                  -backend-config="region=${env.REGION}" \
-                  -backend-config="use_lockfile=true"
 
-                terraform -chdir=terraform validate
-  
-                terraform -chdir=terraform apply -auto-approve \
+                terraform init \
+                -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
+                -backend-config="key=${env.S3_BACKEND_KEY}" \
+                -backend-config="region=${env.REGION}" \
+                -backend-config="use_lockfile=true"
+
+                terraform validate
+
+                terraform apply -auto-approve \
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
                     -var="instance_type=${env.INSTANCE_TYPE}" \
                     -var="aws_ami_term=${env.AWS_AMI_TERM}"
-            """)
-            
+            """
             env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
+        }
     }
 }
 
@@ -174,9 +175,13 @@ void testApplication() {
 
             echo '[testApplication]: SSH connection test to server'
             sh """
+                t1=0
+                tmax=60
                 until ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=accept-new ubuntu@${EC2_SERVER_IP}} "podman -v" 2>/dev/null; do
-                    echo "[testApplication]: Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
+                    echo "[testApplication]: ( $((t1))/$((tmax)) ) Waiting for SSH on ${EC2_SERVER_IP} and being sure podman is installed"
                     sleep 2
+                    ((t1++))
+                    if [ "$((t1))" -gt "$((tmax))" ]; then echo "Jenkins can't connect to deployment server"; exit 1; fi
                 done 
             """
             echo "[testApplication]: Server SSH connection OK. Podman installed."
