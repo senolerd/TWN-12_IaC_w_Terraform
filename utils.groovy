@@ -4,10 +4,6 @@ void __init__() {
     env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"
 }
 
-
-
-
-
 void buildMvn() {
     echo '[buildMvn]: Building'
     markVersionOnIndexHtml()
@@ -141,7 +137,7 @@ void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         bucket_check()
-        dir("terraform/EC2"){
+        dir("terraform/"){
             sh("""
                 terraform -version
                 echo "Terraform init"
@@ -151,10 +147,7 @@ void iacDeploy() {
                   -backend-config="region=${env.REGION}" \
                   -backend-config="use_lockfile=true"
 
-                echo "Terraform validate"
                 terraform validate
-
-                echo "Terraform apply"
   
                 terraform apply -auto-approve \
                     -var="project_name=${env.PROJECT_NAME}" \
