@@ -1,11 +1,11 @@
 output "jenkins_workstation_ip" {
-  value = "${modules.infra.jenkins_ws_ip} added to SSH access"
+  value = "${module.infra.jenkins_ws_ip} added to SSH access"
 }
 
 output "service_addr" {
-  value = "http://${modules.infra.podman_server_ip}:8080"
+  value = "http://${module.infra.podman_server_ip}:8080"
 }
 
 output "server_addr" {
-  value = modules.infra.podman_server_ip
+  value = module.infra.podman_server_ip
 }

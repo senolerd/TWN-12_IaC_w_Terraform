@@ -1,4 +1,4 @@
-module "vpc" {
+module "infra" {
   source        = "./modules/infra"
   project_name  = var.project_name
   region        = var.region

@@ -149,7 +149,7 @@ void iacDeploy() {
 
                 terraform -chdir=terraform  validate
   
-                terraform -chdir=terraform apply -auto-approve \
+                terraform plan \
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
