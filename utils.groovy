@@ -137,19 +137,19 @@ void iacDeploy() {
     echo "[createContainerFile]: Creating Infrastructure"
     withCredentials([usernamePassword(credentialsId: env.AWS_CRED_ID , passwordVariable: 'AWS_SECRET_ACCESS_KEY', usernameVariable: 'AWS_ACCESS_KEY_ID')]) {
         bucket_check()
-        dir("terraform/"){
+        // dir("terraform/"){
             sh("""
                 terraform -version
                 echo "Terraform init"
-                terraform init \
+                terraform -chdir=terraform init \
                   -backend-config="bucket=${env.S3_BACKEND_BUCKET}" \
                   -backend-config="key=${env.S3_BACKEND_KEY}" \
                   -backend-config="region=${env.REGION}" \
                   -backend-config="use_lockfile=true"
 
-                terraform validate
+                terraform -chdir=terraform  validate
   
-                terraform apply -auto-approve \
+                terraform -chdir=terraform apply -auto-approve \
                     -var="project_name=${env.PROJECT_NAME}" \
                     -var="region=${env.REGION}" \
                     -var="keypair_name=${env.EC2_KEY_PAIR_NAME}" \
@@ -157,7 +157,7 @@ void iacDeploy() {
                     -var="aws_ami_term=${env.AWS_AMI_TERM}"
             """)
             env.EC2_SERVER_IP = sh(script:"terraform output -raw server_addr", returnStdout: true).trim()
-        }
+        // }
     }
 }
 
