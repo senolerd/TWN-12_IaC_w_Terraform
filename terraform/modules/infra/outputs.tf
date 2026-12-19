@@ -1,5 +1,5 @@
-output "my_ipv4" {
-  value = local.my_ipv4
+output "jenkins_ws_ip" {
+  value = local.jenkins_ws
 }
 
 output "podman_server_ip" {

@@ -1,7 +1,7 @@
 resource "aws_vpc" "project_vpc" {
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
-  region = var.region
+  region               = var.region
   tags = {
     "Name"         = "${var.project_name}"
     "controlledBy" = "terraform"
@@ -10,19 +10,19 @@ resource "aws_vpc" "project_vpc" {
 }
 
 resource "aws_default_route_table" "vpc_default_rtb" {
-  region = var.region
+  region                 = var.region
   default_route_table_id = aws_vpc.project_vpc.default_route_table_id
   tags = {
     "Name"         = "${var.project_name}-default-rtb",
-    "controlledBy" = "terraform",
+    "controlledBy" = "terraform"
   }
 }
 
 resource "aws_subnet" "public_subnets" {
-  region = var.region
-  vpc_id            = aws_vpc.project_vpc.id
-  cidr_block        = var.subnets["public"].cidr
-  availability_zone = var.subnets["public"].az
+  region                  = var.region
+  vpc_id                  = aws_vpc.project_vpc.id
+  cidr_block              = var.subnets["public"].cidr
+  availability_zone       = "${var.region}a"
   map_public_ip_on_launch = true
 
   tags = {
@@ -33,10 +33,10 @@ resource "aws_subnet" "public_subnets" {
 }
 
 resource "aws_subnet" "private_subnets" {
-  region = var.region
+  region            = var.region
   vpc_id            = aws_vpc.project_vpc.id
   cidr_block        = var.subnets["private"].cidr
-  availability_zone = var.subnets["private"].az
+  availability_zone = "${var.region}a"
 
   tags = {
     "Name"         = "${var.project_name}-private"
