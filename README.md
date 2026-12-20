@@ -80,7 +80,14 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 
 **A version tag only for images that passed.** Every build pushes its image before it is tested, and a failed build doesn't bump the version. So one version can end up with several images, for example `1.47.0-51c0441-bid_273` (failed) and `1.47.0-56bfbd7-bid_274` (passed). After the test on the server passes, the pipeline adds a second tag, the plain version (`java-maven-app:1.47.0`), to the same image and pushes it. A tag is only a name that points to a digest, so nothing is rebuilt and nothing new is uploaded except that name. The image that gets the version tag is the exact image that was tested. The pod YAML refers to this version tag.
 
-**Cleanup on Jenkins, whatever the result.** The images stay on the Jenkins host until the build ends, because the version tag is added there after the test. A `post { always { … } }` block then removes both tags and prunes dangling images, whether the build passed or failed. `podman image rm -i` ignores names that don't exist, because a build that failed before the test never got a version tag.
+**Cleanup on Jenkins, whatever the result.** The images stay on the Jenkins host until the build ends, because the version tag is added there after the test. A `post { always { … } }` block then removes them, whether the build passed or failed:
+
+- It finds the project's images by their label (`org.opencontainers.image.title=java-maven-app`) and lists them by name (`repository:tag`). This doesn't depend on variables from later stages, so it also works when the build failed before any image was built. It matches every image of the project, not just this build's, so it assumes one build at a time: `disableConcurrentBuilds()` only ensures that within one branch.
+- It removes them by name, not by ID. A tested image has two tags, and Podman refuses to remove an image by ID while more than one tag points at it. Removing the last name deletes the image.
+- If the list is empty, `podman rmi` is skipped, because `rmi` with no names is an error and would stop the step.
+- Finally, `podman image prune -f` removes dangling images.
+
+Both cases were tested: a build stopped on purpose in stage 2 (empty list), and a normal build (both tags removed, image deleted).
 
 **Generated Containerfile.** The JAR's file name changes with every version, so the `Containerfile` is written during the build with the current name and is not kept in the repo. The base image's entrypoint is already `java`, which is why its `CMD` is only `["-jar", "<file>.jar"]`.
 
