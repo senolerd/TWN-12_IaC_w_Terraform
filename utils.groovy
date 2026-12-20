@@ -7,7 +7,6 @@ void __init__() {
 void buildMvn() {
     echo '[buildMvn]: Building'
     markVersionOnIndexHtml()
-    error("testing cleanup empty list")
     sh "mvn clean package"
 }
 
@@ -352,6 +351,7 @@ void cleanUpJenkins(){
         fi
         podman image prune -f
     """
+        // podman images --format '{{.Repository}}:{{.Tag}}' --filter label=org.opencontainers.image.title=${PROJECT_NAME} | xargs podman rmi -i 
 }
 
 return this
