@@ -1,4 +1,5 @@
 void __init__() { 
+    env.APP_VERSION = getCurrentVersion()
     env.IMAGE_NAME = "${env.PROJECT_NAME}:${env.APP_VERSION}-${env.GIT_COMMIT.take(7)}-bid_${env.BUILD_ID}"
     env.TEST_POD_NAME = "test-${env.PROJECT_NAME}"
     env.INDEX_PATH = "${WORKSPACE}/src/main/resources/static/index.html"

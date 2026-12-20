@@ -82,7 +82,7 @@ The `Jenkinsfile` holds the order of the stages and the settings. The step logic
 
 **Cleanup on Jenkins, whatever the result.** The images stay on the Jenkins host until the build ends, because the version tag is added there after the test. A `post { always { … } }` block then removes them, whether the build passed or failed:
 
-- It finds the project's images by their label (`org.opencontainers.image.title=java-maven-app`) and lists them by name (`repository:tag`). This doesn't depend on variables from later stages, so it also works when the build failed before any image was built. It matches every image of the project, not just this build's, so it assumes one build at a time: `disableConcurrentBuilds()` only ensures that within one branch.
+- It finds the project's images by their label (`org.opencontainers.image.title=java-maven-app`) and lists them by name (`repository:tag`). This doesn't depend on variables from later stages, so it also works when the build failed before any image was built. It matches every image of the project, not just this build's. That is safe because `disableConcurrentBuilds()` lets only one build of the job run at a time. A second job building this project on the same Jenkins host could lose its image.
 - It removes them by name, not by ID. A tested image has two tags, and Podman refuses to remove an image by ID while more than one tag points at it. Removing the last name deletes the image.
 - If the list is empty, `podman rmi` is skipped, because `rmi` with no names is an error and would stop the step.
 - Finally, `podman image prune -f` removes dangling images.
